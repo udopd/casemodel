@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #f8fafc;
+  --color-panel: #ffffff;
+  --color-divider: #e2e8f0;
+  --color-accent: #2563eb;
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+}
+
+body {
+  background-color: var(--color-canvas);
+  color: #0f172a;
+  font-size: 13px;
+}

@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": [
+      "esnext"
+    ],
+    "types": [],
+    "incremental": false
+  },
+  "include": [
+    "src/core/**/*.ts",
+    "src/core/**/*.tsx",
+    "src/application/**/*.ts",
+    "src/application/**/*.tsx"
+  ]
+}

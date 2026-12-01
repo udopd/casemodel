@@ -16,10 +16,10 @@ Do not wait for working persistence, Undo/Redo, decomposition, the router, a com
 
 ## Resume
 
-- S2 design and S4 ownership are documented. The S2 review fixed the action and export types, job replies and deletion policy. The checkout contains documentation and instructions only.
-- Next task for the executing model is S1. Create a buildable static Next.js/React shell with strict TypeScript, layer boundaries, Russian UI conventions and the five verification scripts. Then use the v1 contract for S2 implementation.
-- Verification covers instruction paths, skill frontmatter, document links and the documentation diff. Application checks await the package manifest and scaffold.
-- The parallel gate awaits S1, S2 implementation and S3. No feature workers are active.
+- The `dev` checkout contains the v1 Zod schema, pure decoder, structural validation, agreed port contracts, and the shared fixture in `tests/fixtures/shared/project-v1.ts`. The fixture preserves a live binding, a wrong-side segment, and manual presentation.
+- Complete the S2 contract decisions before releasing dependent streams. Specify the shared shapes for placement sizes, pins, settings and seed, routing endpoint pairs, ordered anchors, obstacles, settings and seed, and scene measurements and symbols. Specify the measurement request, reply and failure behavior. The existing placement, routing and scene signatures require explicit type parameters for these inputs.
+- On Node.js 24.18.0, all 37 unit tests, the pure-layer TypeScript check, and `git diff --check` passed. The npm registry returned `EACCES`. The lockfile remains missing, project-wide typecheck reported missing dependencies, ESLint and Next.js were unavailable, and Playwright stopped before navigation because `out/editor/index.html` was missing.
+- Resume with npm registry access, install the pinned toolchain and retain `package-lock.json`, then run all five checks with the production build before Playwright and verify the bundled Cyrillic font. The parallel gate stays open until S1, the remaining S2 contracts, and S3 pass.
 - Git changes require review and explicit commit approval. Recheck status on resume.
 
 Update checked items and these five resume lines after each work session. Mark only verified work complete. Do not expand this file into a full implementation backlog; detailed requirements stay in the architecture and scoped skills. Starting parallel agents requires the user's instruction.
