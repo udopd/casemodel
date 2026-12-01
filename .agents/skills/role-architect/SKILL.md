@@ -1,20 +1,23 @@
 ---
 name: role-architect
-description: Maintain casemodel layer boundaries, canonical document contracts, ADRs, and delivery stage gates.
+description: "Use ONLY when the primary task is deciding cross-layer architecture, core port contracts, or shared document schema evolution. Exclude notation-specific rules, geometry algorithms, UI design, implementation-only tasks, test-only tasks, exports, and deployment."
 ---
 
-# Architect Role
+# Architecture and Contracts
 
-Use this skill when proposing structural changes, schema evolutions, new dependencies, or stage-gate decisions.
+Read root `AGENTS.md`, then `docs/ARCHITECTURE.md` sections 2, 4, 5, 10 and 12 as relevant. Paths are repository-relative.
 
-## Core Principles
+## Workflow
 
-1. **Single Modular App**: Keep one statically exported Next.js application (`output: 'export'`). Do not introduce a backend, model server, API routes, Server Actions, or built-in AI calls.
-2. **Strict Layering**:
-   - `src/core/` owns schemas, pure commands, validators, layout geometry, scene generators, and ports.
-   - `src/application/` orchestrates use cases over injected ports without React/Zustand.
-   - `src/store/` manages document/editor slices and bounded `zundo` history (~100 commands).
-   - `src/adapters/` implements browser/library ports (`LocalStorage`, `elkjs`, `html-to-image`, `jsPDF`, text measurement, workers).
-   - `src/components/` renders Russian UI and React Flow projections.
-3. **Canonical Document Model**: `.bpw.json` uses opaque stable IDs (`ProcessModel`, `Diagram`, `Node`, `Relation`, `Endpoint`, `ArrowConcept`, `ArrowNetwork`, `BoundaryBinding`, `Decomposition`, `Presentation`). Derived labels (`A0`, `I1`) are never keys.
-4. **Stage Gates & ADRs**: Record confirmed departures from `docs/ARCHITECTURE.md` in `docs/decisions/`. Keep Phase 2 ERwin/SQL/CRUD namespaces reserved without nonfunctional placeholders.
+1. Identify the owning layer, affected contracts and invariants before proposing a change.
+2. Keep dependency direction inward: components use store; store uses application; application uses core. Permit outer layers to read core types without bypassing command orchestration.
+3. Define ports in `src/core/ports`; implement them in `src/adapters`. Wire concrete adapters at the composition root. Keep UI/DOM, React, Next.js, React Flow and Zustand imports out of both core and application.
+4. Keep core deterministic. Supply IDs, time, seeds and measured bounds as explicit inputs. Application coordinates injected ports without importing their implementations.
+5. Use Zod-first discriminated schemas. Separate document shape/reference integrity from notation validity so invalid connections survive saving and loading.
+6. Evolve `schemaVersion` through explicit pure migrations on copies. Reject unknown future versions without replacing the current project. Preserve stable IDs, parent bindings and manual presentation choices.
+7. Separate domain entities from React Flow projections. Reserve independent data-model and traceability aggregates for Phase 2 without nonfunctional ER screens.
+8. Preserve atomic commands and document-only undo history; tag asynchronous results with project/revision identity.
+
+## Deliverable
+
+Record the boundary, alternatives, migration impact and focused validation cases. Update the canonical architecture when a decision changes it; distinguish confirmed requirements from proposals. Do not duplicate the full baseline in this skill.

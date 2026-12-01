@@ -1,121 +1,505 @@
 import { create } from 'zustand';
 import { temporal } from 'zundo';
-import { createInitialWorkbenchDocument, renameWorkbenchDocument } from '@/application/workbench';
-import type { ClockPort } from '@/core/ports/runtime';
-import type { ModelValidationSummary } from '@/core/schema/common/diagnostics';
-import type { DiagramId } from '@/core/schema/common/ids';
-import type { WorkbenchDocumentEnvelope } from '@/core/schema/process/notation';
-import { summarizeModelValidation } from '@/core/validators/status';
+import {
+  applyWorkbenchAction,
+  buildAutoLayoutActionForDiagram,
+  computeAllDiagramRoutes,
+  createNewProject,
+  exportDiagramSvgArtifact,
+  exportProjectJsonArtifact,
+  exportSnapshotWithPort,
+  loadOrRecoverFromRepository,
+  renameWorkbenchTitle,
+  runModelValidationCheck,
+  saveDocumentSnapshot,
+} from '@/application/workbench';
+import type {
+  ClockPort,
+  ExportPort,
+  IdGeneratorPort,
+  PlacementPort,
+  RepositoryPort,
+  TextMeasurementPort,
+} from '@/core/ports';
+import {
+  openIdSchema,
+  type Action,
+  type DiagramId,
+  type Diagnostic,
+  type EditError,
+  type EntityId,
+  type ExportError,
+  type ExportRequest,
+  type FileArtifact,
+  type ModelValidationSummary,
+  type OpenFileError,
+  type OpenId,
+  type ProjectDocument,
+  type ProjectId,
+  type RepositoryError,
+  type Result,
+  type RoutePaths,
+  type SaveStatus,
+  type UInt,
+} from '@/core/schema';
+import { summarizeModelValidation } from '@/core/validators/check-model';
+
+export type { SaveStatus };
+
+export type ExplorerTab = 'diagrams' | 'tree' | 'dictionary';
+export type CanvasTool =
+  | 'select'
+  | 'connect'
+  | 'addActivity'
+  | 'addProcess'
+  | 'addExternal'
+  | 'addStore'
+  | 'addUow'
+  | 'addJunction'
+  | 'addReferent';
 
 export interface WorkbenchDocumentSlice {
-  readonly document: WorkbenchDocumentEnvelope;
+  readonly document: ProjectDocument;
 }
 
-export interface WorkbenchUiSlice {
+export interface WorkbenchSessionSlice {
+  readonly openId: OpenId;
   readonly activeDiagramId: DiagramId;
+  readonly selectedEntityId: EntityId | null;
   readonly explorerOpen: boolean;
+  readonly explorerTab: ExplorerTab;
   readonly inspectorOpen: boolean;
   readonly statusDrawerOpen: boolean;
-  readonly frameVisible: boolean;
+  readonly activeTool: CanvasTool;
+  readonly readOnlyMode: boolean;
+  readonly recoveryNotice: string | null;
+  readonly canvasNotice: string | null;
+  readonly saveStatus: SaveStatus;
+  readonly saveError: RepositoryError | null;
+  readonly lastStoredRevision: UInt | null;
+  readonly lastEditError: EditError | null;
   readonly validation: ModelValidationSummary;
+  readonly routesByDiagram: Record<string, RoutePaths>;
 }
 
 export interface WorkbenchActions {
   setActiveDiagram: (diagramId: DiagramId) => void;
+  setSelectedEntity: (entityId: EntityId | null) => void;
+  openDiagnosticSubject: (diagnostic: Diagnostic) => void;
   toggleExplorer: () => void;
+  setExplorerTab: (tab: ExplorerTab) => void;
   toggleInspector: () => void;
   toggleStatusDrawer: () => void;
-  toggleFrameVisible: () => void;
-  applyDocument: (nextDocument: WorkbenchDocumentEnvelope) => void;
-  renameProject: (nextTitle: string, clock: ClockPort) => void;
-  markValidationCompleted: (revision: number) => void;
-  markValidationFailed: () => void;
+  setActiveTool: (tool: CanvasTool) => void;
+  setReadOnlyMode: (readOnly: boolean) => void;
+  setRecoveryNotice: (msg: string | null) => void;
+  setCanvasNotice: (msg: string | null) => void;
+  dispatchAction: (action: Action, clock: ClockPort, ids: IdGeneratorPort) => Result<void, EditError>;
+  renameProject: (nextTitle: string, clock: ClockPort, ids: IdGeneratorPort) => void;
+  undoRevision: (clock: ClockPort, ids: IdGeneratorPort) => void;
+  redoRevision: (clock: ClockPort, ids: IdGeneratorPort) => void;
+  revalidateModel: (ids: IdGeneratorPort) => void;
+  applyAsyncWorkerValidation: (
+    openId: string,
+    revision: UInt,
+    summary: ModelValidationSummary,
+    routesByDiagram?: Record<string, RoutePaths>,
+  ) => void;
+  replaceProject: (
+    nextDocument: ProjectDocument,
+    openIdRaw: string,
+    ids: IdGeneratorPort,
+    storedRevision?: UInt | null,
+    recoveryNotice?: string | null,
+  ) => void;
+  resetToFreshProject: (
+    input: StaticBootstrapInput,
+    clock: ClockPort,
+    ids: IdGeneratorPort,
+  ) => void;
+  exportProjectJson: () => FileArtifact;
+  exportActiveDiagramSvg: (ids: IdGeneratorPort) => Result<FileArtifact, ExportError>;
+  exportSnapshot: (
+    exporter: ExportPort,
+    request: ExportRequest,
+    ids: IdGeneratorPort,
+  ) => Promise<Result<FileArtifact, ExportError>>;
+  runAutoLayout: (
+    placement: PlacementPort,
+    textMeasurer: TextMeasurementPort,
+    clock: ClockPort,
+    ids: IdGeneratorPort,
+  ) => Promise<boolean>;
+  loadOrRecoverProject: (
+    projectId: ProjectId,
+    repository: RepositoryPort,
+    openIdRaw: string,
+    ids: IdGeneratorPort,
+    recoveredBannerText: string,
+  ) => Promise<Result<{ recovered: boolean }, RepositoryError | OpenFileError>>;
+  persistActiveDocument: (repository: RepositoryPort) => Promise<boolean>;
 }
 
-export type WorkbenchStoreState = WorkbenchDocumentSlice & WorkbenchUiSlice & WorkbenchActions;
+export type WorkbenchStoreState = WorkbenchDocumentSlice & WorkbenchSessionSlice & WorkbenchActions;
 
 export interface StaticBootstrapInput {
   readonly title: string;
-  readonly contextActivityTitle: string;
+  readonly contextActivityName: string;
   readonly author: string;
+  readonly frameDateLabel: string;
 }
 
+const STATIC_IDS: IdGeneratorPort = {
+  nextId: (prefix) => {
+    switch (prefix) {
+      case 'prj':
+        return 'prj_bootstrap_shell';
+      case 'mdl':
+        return 'mdl_bootstrap_process';
+      case 'dgm':
+        return 'dgm_a_minus_0';
+      case 'nod':
+        return 'nod_a0';
+      default:
+        return `${prefix}_bootstrap`;
+    }
+  },
+};
+
 export function createStaticShellWorkbenchStore(input: StaticBootstrapInput) {
-  const initialDocument = createInitialWorkbenchDocument(
+  const initialDocument = createNewProject(
     {
       clock: { nowIso: () => '2026-11-27T00:00:00.000Z' },
-      ids: {
-        nextId: (prefix) => {
-          switch (prefix) {
-            case 'prj':
-              return 'prj_bootstrap_shell';
-            case 'mdl':
-              return 'mdl_bootstrap_process';
-            case 'dgm':
-              return 'dgm_a_minus_0';
-            case 'nod':
-              return 'nod_a0';
-            default:
-              return `${prefix}_bootstrap`;
-          }
-        },
-      },
+      ids: STATIC_IDS,
     },
     input,
   );
-
-  return createWorkbenchStore(initialDocument);
+  return createWorkbenchStore(initialDocument, 'open_bootstrap_1', STATIC_IDS);
 }
 
-export function createWorkbenchStore(initialDocument: WorkbenchDocumentEnvelope) {
-  return create<WorkbenchStoreState>()(
+function evaluateSyncCheckAndRoutes(
+  doc: ProjectDocument,
+  openIdRaw: string,
+  ids: IdGeneratorPort,
+): {
+  validation: ModelValidationSummary;
+  routesByDiagram: Record<string, RoutePaths>;
+} {
+  const checkReply = runModelValidationCheck(doc, openIdRaw, ids);
+  const validation =
+    checkReply.job.openId === openIdRaw && checkReply.job.revision === doc.revision
+      ? checkReply.result.ok
+        ? summarizeModelValidation(checkReply.result.value.issues, doc.revision, doc.revision, false)
+        : summarizeModelValidation([], doc.revision, doc.revision, true)
+      : summarizeModelValidation([], null, doc.revision, false);
+
+  const routesByDiagram = computeAllDiagramRoutes(doc, openIdRaw, ids);
+  return { validation, routesByDiagram };
+}
+
+export function createWorkbenchStore(
+  initialDocument: ProjectDocument,
+  initialOpenIdRaw: string,
+  initialIds: IdGeneratorPort,
+) {
+  const rootDiagramId = initialDocument.models[0]?.root ?? ('dgm_a_minus_0' as DiagramId);
+  const initialEval = evaluateSyncCheckAndRoutes(initialDocument, initialOpenIdRaw, initialIds);
+
+  const store = create<WorkbenchStoreState>()(
     temporal(
       (set, get) => ({
         document: initialDocument,
-        activeDiagramId: initialDocument.rootDiagramId,
+        openId: openIdSchema.parse(initialOpenIdRaw),
+        activeDiagramId: rootDiagramId,
+        selectedEntityId: null,
         explorerOpen: true,
+        explorerTab: 'diagrams',
         inspectorOpen: true,
         statusDrawerOpen: false,
-        frameVisible: true,
-        validation: summarizeModelValidation([], initialDocument.revision, initialDocument.revision, false),
-        setActiveDiagram: (diagramId) => set({ activeDiagramId: diagramId }),
+        activeTool: 'select',
+        readOnlyMode: false,
+        recoveryNotice: null,
+        canvasNotice: null,
+        saveStatus: 'idle',
+        saveError: null,
+        lastStoredRevision: null,
+        lastEditError: null,
+        validation: initialEval.validation,
+        routesByDiagram: initialEval.routesByDiagram,
+
+        setActiveDiagram: (diagramId) =>
+          set({ activeDiagramId: diagramId, selectedEntityId: null, activeTool: 'select' }),
+        setSelectedEntity: (entityId) => set({ selectedEntityId: entityId }),
+        openDiagnosticSubject: (diagnostic) =>
+          set({
+            activeDiagramId: diagnostic.diagramId,
+            selectedEntityId: diagnostic.subject,
+            inspectorOpen: true,
+          }),
         toggleExplorer: () => set((state) => ({ explorerOpen: !state.explorerOpen })),
+        setExplorerTab: (tab) => set({ explorerTab: tab }),
         toggleInspector: () => set((state) => ({ inspectorOpen: !state.inspectorOpen })),
         toggleStatusDrawer: () => set((state) => ({ statusDrawerOpen: !state.statusDrawerOpen })),
-        toggleFrameVisible: () => set((state) => ({ frameVisible: !state.frameVisible })),
-        applyDocument: (nextDocument) =>
-          set((state) => ({
-            document: nextDocument,
-            validation: summarizeModelValidation(
-              state.validation.diagnostics,
-              state.validation.checkedRevision,
-              nextDocument.revision,
-              false,
-            ),
-          })),
-        renameProject: (nextTitle, clock) => {
-          const current = get().document;
-          const nextDoc = renameWorkbenchDocument(current, nextTitle, clock);
-          if (nextDoc !== current) {
-            set({
-              document: nextDoc,
-              validation: summarizeModelValidation([], nextDoc.revision, nextDoc.revision, false),
-            });
+        setActiveTool: (tool) => set({ activeTool: tool }),
+        setReadOnlyMode: (readOnly) => set({ readOnlyMode: readOnly }),
+        setRecoveryNotice: (msg) => set({ recoveryNotice: msg }),
+        setCanvasNotice: (msg) => set({ canvasNotice: msg }),
+
+        dispatchAction: (action, clock, ids) => {
+          const state = get();
+          if (state.readOnlyMode) {
+            return { ok: false, error: { code: 'stale' } };
           }
+          const result = applyWorkbenchAction(state.document, state.openId, action, { clock, ids });
+          if (!result.ok) {
+            set({ lastEditError: result.error });
+            return { ok: false, error: result.error };
+          }
+          if (result.value === 'unchanged') {
+            return { ok: true, value: undefined };
+          }
+
+          const nextDoc = result.value.next;
+          const activeExists = nextDoc.models[0]?.diagrams.some(
+            (d) => d.id === state.activeDiagramId,
+          );
+          const nextActiveDiagram = activeExists
+            ? state.activeDiagramId
+            : (nextDoc.models[0]?.root ?? state.activeDiagramId);
+          const evaluated = evaluateSyncCheckAndRoutes(nextDoc, state.openId, ids);
+
+          set({
+            document: nextDoc,
+            activeDiagramId: nextActiveDiagram,
+            lastEditError: null,
+            canvasNotice: null,
+            saveStatus: 'idle',
+            validation: evaluated.validation,
+            routesByDiagram: evaluated.routesByDiagram,
+          });
+          return { ok: true, value: undefined };
         },
-        markValidationCompleted: (revision) =>
-          set((state) => ({
-            validation: summarizeModelValidation([], revision, state.document.revision, false),
-          })),
-        markValidationFailed: () =>
-          set((state) => ({
-            validation: summarizeModelValidation(
-              state.validation.diagnostics,
-              state.validation.checkedRevision,
-              state.document.revision,
-              true,
-            ),
-          })),
+
+        renameProject: (nextTitle, clock, ids) => {
+          const state = get();
+          if (state.readOnlyMode) return;
+          const nextDoc = renameWorkbenchTitle(state.document, nextTitle, clock);
+          if (nextDoc === state.document) return;
+          const evaluated = evaluateSyncCheckAndRoutes(nextDoc, state.openId, ids);
+          set({
+            document: nextDoc,
+            saveStatus: 'idle',
+            lastEditError: null,
+            validation: evaluated.validation,
+            routesByDiagram: evaluated.routesByDiagram,
+          });
+        },
+
+        undoRevision: (clock, ids) => {
+          const beforeDoc = get().document;
+          const temporalState = store.temporal.getState();
+          if (temporalState.pastStates.length === 0) return;
+
+          temporalState.undo();
+          const restored = get().document;
+          const stamped: ProjectDocument = {
+            ...restored,
+            revision: beforeDoc.revision + 1,
+            meta: { ...restored.meta, updatedAt: clock.nowIso() },
+          };
+          const activeExists = stamped.models[0]?.diagrams.some(
+            (d) => d.id === get().activeDiagramId,
+          );
+          const nextActive = activeExists
+            ? get().activeDiagramId
+            : (stamped.models[0]?.root ?? get().activeDiagramId);
+          const evaluated = evaluateSyncCheckAndRoutes(stamped, get().openId, ids);
+          temporalState.pause();
+          set({
+            document: stamped,
+            activeDiagramId: nextActive,
+            selectedEntityId: null,
+            saveStatus: 'idle',
+            validation: evaluated.validation,
+            routesByDiagram: evaluated.routesByDiagram,
+          });
+          temporalState.resume();
+        },
+
+        redoRevision: (clock, ids) => {
+          const beforeDoc = get().document;
+          const temporalState = store.temporal.getState();
+          if (temporalState.futureStates.length === 0) return;
+
+          temporalState.redo();
+          const restored = get().document;
+          const stamped: ProjectDocument = {
+            ...restored,
+            revision: beforeDoc.revision + 1,
+            meta: { ...restored.meta, updatedAt: clock.nowIso() },
+          };
+          const activeExists = stamped.models[0]?.diagrams.some(
+            (d) => d.id === get().activeDiagramId,
+          );
+          const nextActive = activeExists
+            ? get().activeDiagramId
+            : (stamped.models[0]?.root ?? get().activeDiagramId);
+          const evaluated = evaluateSyncCheckAndRoutes(stamped, get().openId, ids);
+          temporalState.pause();
+          set({
+            document: stamped,
+            activeDiagramId: nextActive,
+            selectedEntityId: null,
+            saveStatus: 'idle',
+            validation: evaluated.validation,
+            routesByDiagram: evaluated.routesByDiagram,
+          });
+          temporalState.resume();
+        },
+
+        revalidateModel: (ids) => {
+          const state = get();
+          const evaluated = evaluateSyncCheckAndRoutes(state.document, state.openId, ids);
+          set({
+            validation: evaluated.validation,
+            routesByDiagram: evaluated.routesByDiagram,
+          });
+        },
+
+        applyAsyncWorkerValidation: (openId, revision, summary, routesByDiagram) => {
+          const cur = get();
+          if (cur.openId !== openId || cur.document.revision !== revision) {
+            return;
+          }
+          set({
+            validation: summary,
+            ...(routesByDiagram ? { routesByDiagram } : {}),
+          });
+        },
+
+        replaceProject: (nextDocument, openIdRaw, ids, storedRevision = null, recoveryNotice = null) => {
+          store.temporal.getState().clear();
+          const nextRoot = nextDocument.models[0]?.root ?? get().activeDiagramId;
+          const evaluated = evaluateSyncCheckAndRoutes(nextDocument, openIdRaw, ids);
+          set({
+            document: nextDocument,
+            openId: openIdSchema.parse(openIdRaw),
+            activeDiagramId: nextRoot,
+            selectedEntityId: null,
+            activeTool: 'select',
+            recoveryNotice,
+            canvasNotice: null,
+            saveStatus: storedRevision !== null ? 'saved' : 'idle',
+            saveError: null,
+            lastStoredRevision: storedRevision,
+            lastEditError: null,
+            validation: evaluated.validation,
+            routesByDiagram: evaluated.routesByDiagram,
+          });
+        },
+
+        resetToFreshProject: (input, clock, ids) => {
+          const fresh = createNewProject({ clock, ids }, input);
+          get().replaceProject(fresh, ids.nextId('open'), ids, null, null);
+        },
+
+        exportProjectJson: () => exportProjectJsonArtifact(get().document),
+        exportActiveDiagramSvg: (ids) => {
+          const state = get();
+          return exportDiagramSvgArtifact(state.document, state.activeDiagramId, state.openId, ids);
+        },
+
+        exportSnapshot: async (exporter, request, ids) => {
+          const state = get();
+          const frozenDoc = state.document;
+          const reply = await exportSnapshotWithPort(
+            exporter,
+            request,
+            frozenDoc,
+            state.openId,
+            ids,
+          );
+          return reply.result;
+        },
+
+        runAutoLayout: async (placement, textMeasurer, clock, ids) => {
+          const snapshot = get();
+          const action = await buildAutoLayoutActionForDiagram(
+            snapshot.document,
+            snapshot.activeDiagramId,
+            placement,
+            textMeasurer,
+            snapshot.openId,
+            ids,
+          );
+          if (!action) return false;
+          // Discard stale layout result if revision changed while awaiting async placement
+          if (get().openId !== snapshot.openId || get().activeDiagramId !== snapshot.activeDiagramId ||
+            get().document.revision !== snapshot.document.revision) {
+            return false;
+          }
+          const res = get().dispatchAction(action, clock, ids);
+          return res.ok;
+        },
+
+        loadOrRecoverProject: async (
+          projectId,
+          repository,
+          openIdRaw,
+          ids,
+          recoveredBannerText,
+        ) => {
+          const starting = get();
+          const loaded = await loadOrRecoverFromRepository(repository, projectId);
+          if (!loaded.ok) {
+            return { ok: false, error: loaded.error };
+          }
+          if (get().openId !== starting.openId || get().document !== starting.document) {
+            return { ok: false, error: 'conflict' };
+          }
+          get().replaceProject(
+            loaded.doc,
+            openIdRaw,
+            ids,
+            loaded.storedRevision,
+            loaded.recovered ? recoveredBannerText : null,
+          );
+          return { ok: true, value: { recovered: loaded.recovered } };
+        },
+
+        persistActiveDocument: async (repository) => {
+          const snapshot = get();
+          if (snapshot.readOnlyMode) {
+            set({ saveStatus: 'error', saveError: 'readOnly' });
+            return false;
+          }
+          const targetRevision = snapshot.document.revision;
+          const targetOpenId = snapshot.openId;
+          set({ saveStatus: 'saving', saveError: null });
+
+          const res = await saveDocumentSnapshot(
+            repository,
+            snapshot.document,
+            snapshot.lastStoredRevision,
+          );
+
+          const latest = get();
+          if (latest.openId !== targetOpenId || latest.document.id !== snapshot.document.id) {
+            return false;
+          }
+
+          if (!res.ok) {
+            set({ saveStatus: 'error', saveError: res.error });
+            return false;
+          }
+
+          set({
+            lastStoredRevision: res.value.revision,
+            saveStatus: latest.document.revision === targetRevision ? 'saved' : 'idle',
+            saveError: null,
+          });
+          return true;
+        },
       }),
       {
         limit: 100,
@@ -126,6 +510,8 @@ export function createWorkbenchStore(initialDocument: WorkbenchDocumentEnvelope)
       },
     ),
   );
+
+  return store;
 }
 
 export type WorkbenchStore = ReturnType<typeof createWorkbenchStore>;

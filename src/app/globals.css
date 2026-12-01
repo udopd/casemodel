@@ -133,104 +133,43 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* JetBrains Mono */
+/* IBM Plex Mono (Cyrillic, Cyrillic-ext, Latin, Latin-ext) */
 @font-face {
-  font-family: "JetBrains Mono";
+  font-family: "IBM Plex Mono";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
-  src: url("/fonts/jetbrains-mono-cyrillic-ext-400-normal.woff2") format("woff2");
+  src: url("/fonts/ibm-plex-mono-cyrillic-ext-400-normal.woff2") format("woff2");
   unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
 }
 @font-face {
-  font-family: "JetBrains Mono";
+  font-family: "IBM Plex Mono";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
-  src: url("/fonts/jetbrains-mono-cyrillic-400-normal.woff2") format("woff2");
+  src: url("/fonts/ibm-plex-mono-cyrillic-400-normal.woff2") format("woff2");
   unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 @font-face {
-  font-family: "JetBrains Mono";
   font-style: normal;
+  font-family: "IBM Plex Mono";
   font-display: swap;
   font-weight: 400;
-  src: url("/fonts/jetbrains-mono-latin-ext-400-normal.woff2") format("woff2");
+  src: url("/fonts/ibm-plex-mono-latin-ext-400-normal.woff2") format("woff2");
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
-  font-family: "JetBrains Mono";
+  font-family: "IBM Plex Mono";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
-  src: url("/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+  src: url("/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-@font-face {
-  font-family: "JetBrains Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 500;
-  src: url("/fonts/jetbrains-mono-cyrillic-ext-500-normal.woff2") format("woff2");
-  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
-}
-@font-face {
-  font-family: "JetBrains Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 500;
-  src: url("/fonts/jetbrains-mono-cyrillic-500-normal.woff2") format("woff2");
-  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-}
-@font-face {
-  font-family: "JetBrains Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 500;
-  src: url("/fonts/jetbrains-mono-latin-ext-500-normal.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "JetBrains Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 500;
-  src: url("/fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-  font-family: "JetBrains Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 600;
-  src: url("/fonts/jetbrains-mono-cyrillic-ext-600-normal.woff2") format("woff2");
-  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
-}
-@font-face {
-  font-family: "JetBrains Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 600;
-  src: url("/fonts/jetbrains-mono-cyrillic-600-normal.woff2") format("woff2");
-  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
-}
-@font-face {
-  font-family: "JetBrains Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 600;
-  src: url("/fonts/jetbrains-mono-latin-ext-600-normal.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "JetBrains Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 600;
-  src: url("/fonts/jetbrains-mono-latin-600-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 :root {
@@ -243,16 +182,166 @@
 @layer base {
   html,
   body {
-    font-family: "Inter", system-ui, -apple-system, sans-serif;
-    font-size: 13px;
+    font-family: var(--font-sans);
     background-color: var(--cm-canvas-bg);
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
   }
 
-  code,
-  pre,
-  .font-mono {
-    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  body {
+    font-size: 13px;
   }
+}
+
+@layer components {
+  .workbench-button {
+    display: inline-flex;
+    min-width: 2rem;
+    min-height: 2rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    border: 1px solid transparent;
+    border-radius: 0.45rem;
+    padding: 0.25rem 0.5rem;
+    color: #334155;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .workbench-button:hover:enabled,
+  a.workbench-button:hover,
+  .workbench-file-action:hover:enabled,
+  .workbench-tool:hover:enabled {
+    background: #eaf0f8;
+  }
+
+  .workbench-button:not(.workbench-button-primary)[aria-expanded="true"],
+  .workbench-button:not(.workbench-button-primary)[aria-pressed="true"],
+  .workbench-tool[aria-pressed="true"] {
+    border-color: #bfdbfe;
+    background: #eff6ff;
+    color: #1d4ed8;
+  }
+
+  .workbench-button-primary {
+    background: #1d4ed8;
+    color: #fff;
+  }
+
+  .workbench-button-primary:hover:enabled {
+    background: #1e40af;
+  }
+
+  .workbench-button-primary[aria-expanded="true"] {
+    background: #1e40af;
+  }
+
+  .workbench-button:disabled,
+  .workbench-file-action:disabled,
+  .workbench-tool:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .workbench-tool {
+    display: grid;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex-shrink: 0;
+    place-items: center;
+    border: 1px solid transparent;
+    border-radius: 0.45rem;
+    color: #334155;
+    cursor: pointer;
+  }
+
+  @media (width >= 64rem) {
+    .workbench-labeled-tool {
+      display: flex;
+      width: 100%;
+      justify-content: flex-start;
+      gap: 0.4rem;
+      padding-inline: 0.45rem;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 500;
+    }
+  }
+
+  .workbench-dialog {
+    max-height: calc(100dvh - 2rem);
+    margin: min(12dvh, 7rem) auto auto;
+    overflow: auto;
+    border: 1px solid #dbe3ee;
+    border-radius: 0.8rem;
+    background: white;
+    box-shadow: 0 16px 48px #0f172a30;
+    color: #0f172a;
+  }
+
+  .workbench-dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  .workbench-dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: #0f172a55;
+  }
+
+  .workbench-file-action {
+    display: flex;
+    width: 100%;
+    min-height: 2.5rem;
+    align-items: center;
+    gap: 0.65rem;
+    border-radius: 0.5rem;
+    padding: 0.45rem 0.75rem;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .workbench-command-menu {
+    position: fixed;
+    inset: auto;
+    width: min(18rem, calc(100vw - 1rem));
+    max-height: min(25rem, 65dvh);
+    margin: 0;
+    overflow: auto;
+    border: 1px solid #dbe3ee;
+    border-radius: 0.65rem;
+    padding: 0.35rem;
+    background: white;
+    color: #0f172a;
+    box-shadow: 0 10px 24px #0f172a24;
+  }
+}
+
+.workbench-root :is(button, a, select):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}
+
+.workbench-canvas {
+  background-color: var(--cm-canvas-bg);
+  background-image: radial-gradient(circle, #cbd5e1 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.workbench-canvas:not([data-tool="select"]) .react-flow__pane {
+  cursor: crosshair;
+}
+
+.workbench-canvas[data-tool="connect"] [data-testid^="canvas-port-"],
+.workbench-canvas .react-flow__handle.connectingfrom,
+.workbench-canvas .react-flow__handle.connectingto {
+  opacity: 1;
+}
+
+.workbench-canvas[data-tool="connect"] [data-testid^="canvas-port-"] {
+  width: 12px !important;
+  height: 12px !important;
+  border: 2px solid #2563eb !important;
+  z-index: 1;
 }

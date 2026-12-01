@@ -1,70 +1,72 @@
-# Project Context
+# CASEMODEL: Codex Instructions
 
-This repository is part of casemodel, a local-first web CASE platform. See `docs/ARCHITECTURE.md` for the architecture baseline and product requirements.
+## Baseline and Scope
 
-## Scope Rules
+Treat `docs/ARCHITECTURE.md` as the canonical architecture baseline. Read the relevant sections before changing a contract; preserve the distinction between confirmed decisions and proposals. Read root `TASKLIST.md` for the current stage and next incomplete task; it does not authorize implementation beyond the user's request.
 
-- **Phase 1**: Process modeling (`IDEF0`, Gane & Sarson `DFD`, `IDEF3` process flow descriptions) with target qualification up to 20 diagrams.
-- **Root Restriction**: Every process model starts with `IDEF0` (`A-0` context diagram and `A0` activity). `DFD` and `IDEF3` are only created via decomposition inside the `IDEF0` hierarchy, never as independent root models.
-- **Permissive Editing**: Users may create notation-invalid connections. Retain and serialize them; report diagnostics in the persistent model status bar instead of blocking the gesture.
-- **Local-First Boundary**: No built-in AI, LLM calls, model server, account backend, API routes, Server Actions, or collaborative editing service. Static output is served from `/out`.
-- **Phase 2 Discipline**: Reserve `src/core/schema/data/` and `src/core/schema/traceability/` namespaces only. Do not ship nonfunctional ERwin, SQL, or CRUD placeholders in Phase 1.
+Maintain `TASKLIST.md` after completed stages and before ending a work session: update verified checkboxes, evidence, blockers and the resume/handoff fields. Never mark an untested or partial task complete. On resume, check actual files and Git status before trusting the recorded state.
 
-## Architecture Boundaries
+- Build a local-first BPwin process modeler before the separate ERwin expansion. No in-app AI or model-data backend.
+- Start process models with IDEF0. Create DFD/IDEF3 through decomposition, not independent roots. Target educational models of up to 20 diagrams initially.
+- Retain notation-invalid connections and report diagnostics across the whole model. Reject structural corruption, not semantic drafts. Never show a green status for an unchecked revision.
+- Write source, comments, agent instructions and commit messages in English. Localize every user-facing app label, tooltip, error, accessible name and report caption in Russian. Preserve user-authored text and notation tokens.
 
-Use one statically exported Next.js App Router application (`output: 'export'`) with a modular, pure domain core:
+## Layer Isolation
 
-- `src/core/` (`schema/`, `engine/`, `validators/`, `layout/`, `generators/`, `ports/`): Pure TypeScript and Zod only. **Forbidden**: `react`, `react-dom`, `next`, `@xyflow/*`, `zustand`, `zundo`, `elkjs`, `html-to-image`, `jspdf`, DOM/Storage/Worker/network/filesystem APIs, global clocks (`Date.now()`, `new Date()`), random IDs (`crypto`, `Math.random()`), and translated Russian UI strings. Inject IDs, timestamps, seeds, and text measurements via ports.
-- `src/application/`: Orchestrates commands, validation scheduling, and import/export via core and injected ports. **Forbidden**: `react`, `react-dom`, `next`, `@xyflow/*`, `zustand`, `zundo`, `@/store/*`, `@/adapters/*`, `@/components/*`.
-- `src/store/`: Zustand + zundo editor state and bounded command history. **Forbidden**: direct storage/file/DOM APIs or importing `@/adapters/*` and `@/components/*`.
-- `src/adapters/`: Browser/library adapters (`LocalStorage`, File APIs, `elkjs`, `html-to-image`, `jsPDF`, text measurement, worker transport). Implements `src/core/ports/`. Never imported by `src/core/`.
-- `src/workers/`: Web worker entry points (`core` + relevant adapters). **Forbidden**: `react`, `react-dom`, `document`, `window`, `@/components/*`.
-- `src/i18n/`: Russian UI message catalog and diagnostic formatting. No domain mutation.
-- `src/components/`: Russian workbench UI, inspectors, export views, and React Flow projection (`@xyflow/react` nodes/edges are projections, never the persisted model).
-- `src/app/`: Outermost Next.js composition root wiring adapters, application use cases, store, and UI.
+The responsibility sequence is `src/core -> src/application -> src/store -> src/components`; source dependencies point inward, in the reverse direction.
 
-## Language & Typing Rules
+| Layer | Allowed responsibilities and dependencies |
+| --- | --- |
+| `src/core` | Pure deterministic schemas, engine, validators, layout contracts and generators; Zod and internal pure modules only |
+| `src/application` | Use cases and asynchronous orchestration; core and injected core ports only |
+| `src/store` | Zustand state, atomic selectors and zundo document history; application and core |
+| `src/components` | UI and React Flow projection; store, presentation helpers and core read types; mutations go through commands |
+| `src/adapters` | Implement `src/core/ports` for browser I/O and external libraries; never imported by core or application |
+| `src/app` | Composition root: wire adapters, application services and client UI |
 
-- **Russian**: All user-facing interface labels, tooltips, dialogs, validation diagnostics, and reports.
-- **English**: Source identifiers, code comments, engineering docs (`docs/`), agent instructions, and commit messages. User-authored model content is preserved verbatim.
-- **Strict TypeScript**: Explicit or implicit `any` and `@ts-ignore` / `@ts-nocheck` are forbidden across maintained code. Domain objects must never contain JSX, React Flow handles, callbacks, DOM nodes, or HTML.
+Keep UI/DOM, React, Next.js, React Flow and Zustand imports out of core and application. Keep clock/randomness, filesystem, storage, network and worker APIs out of core. Inject IDs, time, seeds and measurements. Browser operations belong in adapters; never bypass ports from components or store.
 
-## Verification Commands
+Use TypeScript `strict: true`; forbid explicit/implicit `any` and `@ts-ignore`. Narrow `unknown` with schemas or discriminated unions. Persist domain data, never React Flow objects, callbacks or DOM nodes. Keep one user action atomic in document-only history.
 
-Run all mandatory checks before proposing completion:
+## Progressive Disclosure and Skill Index
 
-- `npm run typecheck` — strict TypeScript check (`tsc --noEmit`)
-- `npm run lint` — ESLint (including strict typing and import-boundary rules) plus pure boundary verification (`npm run check:boundaries`)
-- `npm run test:unit` — Vitest unit and domain/boundary tests
-- `npm run build` — Next.js static export to `out/`
-- `npm run test:e2e` — Playwright browser verification against the production static output
+All paths below are repository-relative. Root instructions explicitly route Codex to nested skills even when the working directory is the repository root; do not assume recursive native discovery.
 
-## Agent Instructions & Skill Index
+Select one primary skill per atomic task from the table, then read that file's frontmatter and body. Do not preload all global roles or entire directories. For a request spanning categories, split it into subtasks and load the relevant skills sequentially. Architecture references in skills mean only the named sections. If an indexed file is unavailable, report it rather than claiming to have applied it.
 
-Skills remain canonical in one location without duplicated copies:
+| Primary task | Skill path |
+| --- | --- |
+| Cross-layer decisions, shared contracts or document schema evolution | `.agents/skills/role-architect/SKILL.md` |
+| General implementation not owned by a specialized category below | `.agents/skills/role-developer/SKILL.md` |
+| Workbench appearance, accessibility or Russian UI copy | `.agents/skills/role-ui-designer/SKILL.md` |
+| Test-only changes, verification or regression investigation | `.agents/skills/role-qa-engineer/SKILL.md` |
+| Build infrastructure, CI, containers or deployment | `.agents/skills/devops-cicd/SKILL.md` |
+| Commit naming, approval, staging or creation | `.agents/skills/git-conventions/SKILL.md` |
+| IDEF0 semantic entities, rules or inheritance | `src/core/.agents/skills/notation-idef0/SKILL.md` |
+| DFD semantic entities, rules or hybrid mapping | `src/core/.agents/skills/notation-dfd/SKILL.md` |
+| IDEF3 semantic entities, rules or junction validation | `src/core/.agents/skills/notation-idef3/SKILL.md` |
+| Node placement, attachment geometry or path algorithms | `src/core/.agents/skills/graph-layout-routing/SKILL.md` |
+| React Flow projection, interactions, handles or page overlay | `src/components/.agents/skills/react-flow-canvas/SKILL.md` |
+| File serialization/import pipeline, image exports or reports | `src/components/.agents/skills/export-and-reporting/SKILL.md` |
 
-- Root role & delivery skills in `.agents/skills/` (`.claude/skills` is a relative symlink to `../.agents/skills`; on Windows without Developer Mode / `core.symlinks=true`, Git checks it out as a pointer file while Linux/CI resolves the symlink):
-  - `role-architect` (`.agents/skills/role-architect/SKILL.md`)
-  - `role-developer` (`.agents/skills/role-developer/SKILL.md`)
-  - `role-ui-designer` (`.agents/skills/role-ui-designer/SKILL.md`)
-  - `role-qa-engineer` (`.agents/skills/role-qa-engineer/SKILL.md`)
-  - `devops-cicd` (`.agents/skills/devops-cicd/SKILL.md`)
-- Domain core & notation skills in `src/core/.agents/skills/` (indexed by `src/core/AGENTS.md`):
-  - `notation-idef0` (`src/core/.agents/skills/notation-idef0/SKILL.md`)
-  - `notation-dfd` (`src/core/.agents/skills/notation-dfd/SKILL.md`)
-  - `notation-idef3` (`src/core/.agents/skills/notation-idef3/SKILL.md`)
-  - `graph-layout-routing` (`src/core/.agents/skills/graph-layout-routing/SKILL.md`)
-- Presentation & export skills in `src/components/.agents/skills/` (indexed by `src/components/AGENTS.md`):
-  - `react-flow-canvas` (`src/components/.agents/skills/react-flow-canvas/SKILL.md`)
-  - `export-and-reporting` (`src/components/.agents/skills/export-and-reporting/SKILL.md`)
+Scope by primary intent, not filename alone: schema-version policy belongs to architecture, notation-specific schema rules to the notation skill, test-only work to QA, and ordinary tests accompanying implementation to its owning skill. Styling/copy belongs to UI design; canvas behavior belongs to React Flow. Core geometry is distinct from its canvas rendering. Delivery infrastructure belongs to DevOps; local commit operations belong to Git conventions.
 
-## Git Conventions
+For explicitly requested parallel agent work, assign disjoint file ownership and pass only the task, relevant paths and acceptance criteria. Agents inherit these rules, load their own relevant skill, and return changed files and verification results. No agent may commit without user approval. This hierarchy does not itself authorize spawning agents.
 
-- Use the custom commit message format `username__branch__commit-name__DDMM` instead of Conventional Commits.
-- Separate the four parts with double underscores. Use a concise English kebab-case commit name.
-- Use the GitHub username (`udopd` for this project) and the current branch name. Replace slashes in branch names with hyphens in the commit message.
-- Format the commit date as two-digit day followed by two-digit month, without a year, using the user's timezone (Europe/Moscow).
-- Example: `udopd__main__architecture-init__2711`.
-- After completing work, summarize the changes and propose a commit message.
-- Create a commit only after the user explicitly approves it. Completion of the work or a general request to make changes does not constitute approval to commit.
-- Until approval is received, leave the changes uncommitted.
+## Verification
+
+Once the app is scaffolded, require all of these before reporting an implementation ready:
+
+- `npm run typecheck`
+- `npm run lint`
+- `npm run test:unit`
+- `npm run build`
+- `npm run test:e2e`
+
+Use production static output for E2E. Report failures and unavailable checks honestly. Before scaffolding, validate instruction paths, YAML frontmatter and diffs; do not create placeholder npm scripts or claim app checks passed. No framework scaffold is authorized by an instruction-only task.
+
+## Git Approval Gate
+
+Use `username__branch__commit-name__DDMM`, not Conventional Commits. Example: `udopd__main__architecture-init__2711`. Detailed naming and staging rules are in the indexed `git-conventions` skill.
+
+After completing work, summarize changes and propose a commit message. Create a commit only after the user explicitly approves it; a request to edit files is not approval to commit. Leave changes uncommitted until then. Do not push without authorization.

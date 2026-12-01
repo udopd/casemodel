@@ -51,3 +51,16 @@ jobs:
 
       - name: Run Playwright E2E tests against static output
         run: npm run test:e2e
+
+  docker:
+    name: Validate Static Container Build
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build nginx static container image
+        run: docker build -t casemodel-web:ci .

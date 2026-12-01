@@ -1,0 +1,16 @@
+services:
+  casemodel-web:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    ports:
+      - "8080:80"
+    mem_limit: 128m
+    memswap_limit: 256m
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /var/log/nginx
+      - /tmp

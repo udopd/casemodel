@@ -1,20 +1,23 @@
 ---
 name: graph-layout-routing
-description: Build pure deterministic node placement, port allocation, orthogonal routing, and drawing scene validation.
+description: "Use ONLY when the primary task changes node placement, port-coordinate allocation, obstacle geometry, or path-routing algorithms and their layout adapter. Exclude notation semantics, React Flow interactions/rendering, UI styling, test-only work, and export delivery."
 ---
 
-# Graph Layout & Orthogonal Routing
+# Placement and Orthogonal Routing
 
-Apply when working in `src/core/layout/`, `src/core/generators/`, or `src/adapters/layout/`.
+Read root `AGENTS.md` and `docs/ARCHITECTURE.md` sections 5 and 8. Paths are repository-relative.
 
-## Pipeline Contract
+## Pipeline
 
-All layout coordinates are zoom-independent diagram coordinates:
+1. Accept explicit node bounds, text measurements, stable IDs, ordered attachments and settings in diagram coordinates. Never measure the DOM inside core.
+2. Separate placement, port allocation, routing and drawing. Use the classic top-left to bottom-right diagonal staircase for IDEF0; preserve manual positions unless auto-layout was requested.
+3. Allocate distinct ordered offsets along each side with stable attachment identity. Grow bounds if required for spacing. Keep parallel arrows from collapsing onto one coordinate.
+4. Define a layout port in core; implement elkjs execution/mapping in `src/adapters/layout`. Use ELK Layered for applicable automatic placement. Pin options/version, seed and ordering; normalize output coordinates. Do not import elkjs into core or application.
+5. Route fixed-position graphs with a deterministic orthogonal visibility/grid strategy around inflated node bounding boxes and reserved frame space. Penalize bends, break ties stably, honor valid manual waypoints, and reserve exterior feedback channels.
+6. Do not assume ELK Layered preserves arbitrary fixed coordinates, `elk.fixed` invents paths, or native libavoid is bundled with elkjs.
+7. Validate axis-aligned segments, endpoint clearances and node-interior avoidance. Report unroutable/conflicting geometry explicitly. A crossing alone never creates a topology join; do not promise zero crossings for arbitrary graphs.
+8. Tag asynchronous jobs with project/revision/job IDs; discard stale results. Cache computed routes separately from persisted manual intent. Apply explicit auto-layout as one command/history entry.
 
-1. **Bounds & Text Measurement**: Resolve node bounds using text measurements injected via core ports (no DOM `canvas.measureText` inside `src/core/`).
-2. **Node Placement**: Preserve manual pinned positions or apply auto-placement (`IDEF0` diagonal staircase; `DFD`/`IDEF3` via injected `elkjs` port with pinned version/seed and stable node order).
-3. **Port Allocation**: Assign stable handle IDs and ordered offsets per side; grow node dimensions if port spacing requires it so parallel arrows never collapse onto a single point.
-4. **Orthogonal Routing**:
-   - Do not rely on `elk.fixed` to invent general fixed-position routes.
-   - For manual moves and IDEF0 staircases, implement a pure deterministic orthogonal grid/visibility router with obstacle inflation, bend penalties, exterior feedback channels, and manual waypoint retention.
-5. **Geometry Verification & Scene**: Verify axis-aligned segments, zero node interior intersections, endpoint clearances, and explicit route failure reporting. Emit a shared drawing scene for canvas projection and SVG/PNG/PDF exports.
+## Validation Evidence
+
+Require reproducibility for identical inputs, distinct ports, obstacle avoidance, orthogonality, backward feedback, manual waypoints, no overlaps after completed auto-layout, and stale-result rejection. Pass the fixed-position routing prototype gate before claiming the canvas routing requirement is complete.

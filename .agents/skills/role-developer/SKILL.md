@@ -1,17 +1,22 @@
 ---
 name: role-developer
-description: Implement TypeScript modules, commands, adapters, and UI components following casemodel strictness and boundary rules.
+description: "Use ONLY when the primary task is general application/store/persistence or non-canvas component implementation not assigned to another skill. Exclude architecture decisions, notation rules, geometry, UI design/copy, canvas behavior, exports, test-only work, deployment, and Git operations."
 ---
 
-# Developer Role
+# General Implementation
 
-Use this skill for all day-to-day TypeScript implementation work across `src/`.
+Read root `AGENTS.md` and the relevant parts of `docs/ARCHITECTURE.md` sections 2, 4, 5 and 10. Paths are repository-relative.
 
-## Standards
+## Workflow
 
-1. **Zero `any` / Zero `@ts-ignore`**: Use discriminated unions, Zod-inferred types, and explicit `unknown` narrowing.
-2. **Immutable Commands**: Domain edits return a new immutable document with incremented revision and affected IDs/diagrams; never mutate the working document in place.
-3. **Permissive Semantics vs Structural Integrity**: Structural corruption (missing references, non-finite numbers, cyclic decompositions) must be rejected; notation-invalid links must remain representable, undoable, and serializable.
-4. **Async Revision Guard**: Any worker/layout/validation job carries `projectId`, `modelId`, `inputRevision`, and `jobId`. Discard stale results if the active revision or project changed.
-5. **Language Split**: English identifiers, types, comments, and error keys in code; Russian user-facing strings isolated to `src/i18n/`.
-6. **Verify Everything**: Run `npm run typecheck`, `npm run lint`, `npm run test:unit`, and `npm run build` after changes.
+1. Use TypeScript `strict: true` with zero explicit/implicit `any` and no `@ts-ignore`. Treat external input and caught errors as `unknown`; narrow through Zod or type guards.
+2. Return discriminated result/error unions and handle variants exhaustively. Keep library exceptions behind adapters, domain diagnostics as codes, and user-visible error formatting in the Russian presentation layer.
+3. Keep domain functions pure and deterministic with explicit IDs, timestamps, seeds and measurements. Do not call browser or random/time APIs from core.
+4. Route changes through atomic commands. Keep UI session data and derived caches separate from the canonical document; group one gesture into one zundo history entry.
+5. Subscribe to atomic Zustand selectors; avoid broad store subscriptions and unstable object selections. Keep callbacks/props stable. Use `React.memo` on custom nodes/edges if a general change touches their shared integration; route dedicated canvas work to its own skill.
+6. Use injected ports for persistence and external work. Confirm writes before showing saved status, retain recovery data on failure, and discard asynchronous results for obsolete revisions/projects.
+7. Preserve semantically invalid drafts. Do not tighten schemas or connection guards to erase notation-invalid content. Reject structural corruption separately.
+
+## Completion
+
+Keep changes within the owning layer, add meaningful regression checks with the implementation, and run the root verification commands when the app exists. Describe changed behavior, evidence and limitations; do not introduce scaffolding for instruction-only tasks.

@@ -1,34 +1,50 @@
 import { z } from 'zod';
-import { diagramIdSchema, nodeIdSchema, relationIdSchema } from './ids';
+import {
+  diagramIdSchema,
+  entityIdSchema,
+  jobIdSchema,
+  modelIdSchema,
+  openIdSchema,
+  projectIdSchema,
+} from './ids';
+import { uintSchema, type Result } from './primitives';
 
-export const diagnosticSeveritySchema = z.enum(['error', 'warning']);
+export const snapshotSchema = z.object({
+  openId: openIdSchema,
+  projectId: projectIdSchema,
+  modelId: modelIdSchema,
+  revision: uintSchema,
+});
+export type Snapshot = z.infer<typeof snapshotSchema>;
+
+export const jobTaskSchema = z.enum(['check', 'place', 'route', 'scene', 'export']);
+export type JobTask = z.infer<typeof jobTaskSchema>;
+
+export const jobSchema = snapshotSchema.extend({
+  jobId: jobIdSchema,
+  task: jobTaskSchema,
+  diagramId: diagramIdSchema.optional(),
+});
+export type Job = z.infer<typeof jobSchema>;
+
+export interface JobReply<T, E> {
+  readonly job: Job;
+  readonly result: Result<T, E>;
+}
+
+export const diagnosticSeveritySchema = z.enum(['warning', 'error']);
 export type DiagnosticSeverity = z.infer<typeof diagnosticSeveritySchema>;
 
-export const diagnosticScopeSchema = z.enum(['model', 'diagram', 'node', 'relation', 'boundary']);
-export type DiagnosticScope = z.infer<typeof diagnosticScopeSchema>;
-
-export const diagnosticMessageKeySchema = z.enum([
-  'model.idef0.root-required',
-  'diagram.idef0.block-count-range',
-  'relation.idef0.invalid-icom-side',
-  'relation.dfd.direct-store-to-store',
-  'junction.idef3.incomplete-branch',
-]);
-export type DiagnosticMessageKey = z.infer<typeof diagnosticMessageKeySchema>;
-
-export const diagnosticEntrySchema = z.object({
-  id: z.string().min(1),
+export const diagnosticSchema = z.object({
   ruleId: z.string().min(1),
   severity: diagnosticSeveritySchema,
-  scope: diagnosticScopeSchema,
   diagramId: diagramIdSchema,
-  nodeId: nodeIdSchema.optional(),
-  relationId: relationIdSchema.optional(),
-  revision: z.number().int().nonnegative(),
-  messageKey: diagnosticMessageKeySchema,
+  subject: entityIdSchema,
+  related: z.array(entityIdSchema),
+  messageKey: z.string().min(1),
   params: z.record(z.string(), z.union([z.string(), z.number()])),
 });
-export type DiagnosticEntry = z.infer<typeof diagnosticEntrySchema>;
+export type Diagnostic = z.infer<typeof diagnosticSchema>;
 
 export const modelValidationStateSchema = z.enum([
   'checking',
@@ -45,5 +61,5 @@ export interface ModelValidationSummary {
   readonly warningCount: number;
   readonly checkedRevision: number | null;
   readonly currentRevision: number;
-  readonly diagnostics: readonly DiagnosticEntry[];
+  readonly issues: readonly Diagnostic[];
 }
