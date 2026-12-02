@@ -37,7 +37,7 @@ function layerOf(filename) {
   return layer !== ".." && parts.length > 0 ? layer : undefined;
 }
 
-export default {
+const layerImports = {
   meta: {
     type: "problem",
     schema: [],
@@ -100,3 +100,5 @@ export default {
     };
   },
 };
+
+export default layerImports;

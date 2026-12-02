@@ -9,6 +9,7 @@ export const KitFields = z.strictObject({
   date: z.string(),
   revision: z.string(),
   lifecycleStatus: z.string(),
+  template: z.enum(["ru", "kit-en"]).optional(),
   notes: z.array(z.string()).max(10),
   node: z.string(),
   title: z.string(),

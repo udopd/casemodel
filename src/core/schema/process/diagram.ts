@@ -8,7 +8,7 @@ const ConceptEntry = z.strictObject({
   id: ConceptId, name: z.string(), definition: z.string(),
 });
 
-const ArrowConcept = ConceptEntry.extend({
+export const ArrowConcept = ConceptEntry.extend({
   kind: z.literal("flow"), parts: z.array(ConceptId),
 });
 
@@ -17,7 +17,7 @@ export const Concept = z.discriminatedUnion("kind", [
   ConceptEntry.extend({ kind: z.enum(["external", "store"]) }),
 ]);
 
-const ReferentTarget = z.union([
+export const ReferentTarget = z.union([
   z.strictObject({ node: NodeId }),
   z.strictObject({ diagram: DiagramId }),
   z.strictObject({ unresolved: z.string() }),

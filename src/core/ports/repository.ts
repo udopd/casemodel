@@ -18,3 +18,6 @@ export interface ProjectRepository {
 
 export type OpenFileError = "tooLarge" | "invalidJson" | "unsupportedFormat" | "unsupportedVersion" | "invalidStructure";
 export type OpenFile = (boundedBytes: Uint8Array) => Result<ProjectDocument, OpenFileError>;
+
+export type RepositoryPort = ProjectRepository;
+export interface FileImportPort { openFile(boundedBytes: Uint8Array): Promise<Result<ProjectDocument, OpenFileError>>; }

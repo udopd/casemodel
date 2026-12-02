@@ -12,14 +12,12 @@ test("opens the statically exported editor directly", async ({ page }) => {
 
   const response = await page.goto("/editor/", { waitUntil: "load" });
   expect(response?.ok()).toBe(true);
-  const heading = page.getByTestId("editor-heading");
-  await expect(heading).toBeVisible();
-  await expect(heading).toHaveText("Редактор процессов");
-  await expect(heading).toHaveAccessibleName("Редактор процессов");
+  await expect(page.getByTestId("workbench-root")).toBeVisible();
+  await expect(page.getByTestId("save-project-button")).toHaveAccessibleName(/Сохранить/);
   expect(await page.evaluate(() => document.documentElement.lang)).toBe("ru");
 
   const loadedFaces = await page.evaluate(async () => {
-    const faces = await document.fonts.load('600 24px "Inter Variable"', "Редактор");
+    const faces = await document.fonts.load('600 24px "Inter"', "Редактор");
     return faces.filter((face) => face.status === "loaded").length;
   });
   expect(loadedFaces).toBeGreaterThan(0);

@@ -1,3 +1,4 @@
+import { migrateAndParseDocumentShape, type EnvelopeHeaderError } from '../schema/migrations';
 import type { EntityId, EndId } from "../schema/common/identity.ts";
 import type { BoundaryBinding, Decomposition, Target } from "../schema/process/decomposition.ts";
 import type { Diagram, End, Node, Relation, Side } from "../schema/process/diagram.ts";
@@ -356,6 +357,7 @@ export function validateStructure(document: ProjectDocument): Result<void, Struc
   }
 
   const [model] = document.models;
+  if (!model) return { ok: false, error: { code: "invalidModelCount", subject: document.id } };
   const index = indexModel(model);
   const dictionaryIssue = checkDictionary(index);
   if (dictionaryIssue) return { ok: false, error: dictionaryIssue };
@@ -366,4 +368,12 @@ export function validateStructure(document: ProjectDocument): Result<void, Struc
 
   const issue = checkHierarchy(model, index) ?? checkPresentation(document.presentation, index, ids);
   return issue ? { ok: false, error: issue } : { ok: true, value: undefined };
+}
+
+/** Workbench decoder uses the same shape and reference gate as portable imports. */
+export function decodeProjectDocument(raw: unknown): Result<ProjectDocument, EnvelopeHeaderError> {
+  const shape = migrateAndParseDocumentShape(raw);
+  if (!shape.ok) return shape;
+  const checked = validateStructure(shape.value);
+  return checked.ok ? { ok: true, value: shape.value } : { ok: false, error: 'invalidStructure' };
 }

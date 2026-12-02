@@ -1,7 +1,26 @@
-node_modules/
-.next/
-out/
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js build & static export
+/.next/
+/out/
 next-env.d.ts
+
+# Testing & coverage
+/coverage/
+/playwright-report/
+/test-results/
+/blob-report/
+/playwright/.cache/
+
+# TypeScript & caches
 *.tsbuildinfo
-playwright-report/
-test-results/
+.eslintcache
+
+# Environment & OS files
+.env
+.env*.local
+.DS_Store
+Thumbs.db

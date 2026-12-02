@@ -1,8 +1,15 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from 'next';
 
-const config: NextConfig = {
-  output: "export",
+const nextConfig: NextConfig = {
+  output: 'export',
   trailingSlash: true,
+  agentRules: false,
+  images: {
+    unoptimized: true,
+  },
+  turbopack: {
+    root: import.meta.dirname,
+  },
 };
 
-export default config;
+export default nextConfig;

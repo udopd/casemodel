@@ -206,6 +206,14 @@ JSON and SVG bytes use UTF-8. Missing measurements and failed routes preserve th
 
 ## 3. Ownership and integration
 
+### Workbench integration status
+
+The PR #1 integration preserves the portable S2 contracts in `jobs.ts`, `check.ts`, `editing.ts`, `geometry.ts`, `measurement.ts`, `scene.ts` and `export.ts`. These remain the target interfaces for new feature work. The existing workbench drivers are explicitly named `Workbench*` in `workbench-geometry.ts` and `workbench-export.ts`; the compatibility barrel currently exports those drivers. They are not implementations of the portable request/reply interfaces. The existing runtime measurement and scene types also remain internal to that workbench path. Do not use them as a second public contract for new streams.
+
+Both import entry points now share the canonical v1 document schemas and structural validator. The former `process/document.ts` schema is a compatibility facade, not an independent persisted format. Optional KIT `template` (`ru` or `kit-en`) preserves existing workbench files; older v1 files without it remain valid. Zero-width strokes, opaque IDs and notation-invalid drafts remain portable. No schema-version bump is needed for this optional field.
+
+Before claiming geometry/export acceptance, adapt the existing drivers to the portable contracts and test measured sizes, pinned bounds, full job identity, route-batch coverage, text/symbol inputs and export scope. Passing the foundation gate does not establish those feature acceptance criteria. The integrator owns this bridge and the shared composition files `src/application/workbench.ts`, `src/components/workbench/WorkbenchShell.tsx`, `src/core/engine/dispatch.ts`, and `src/adapters/runtime/`; changes there must be coordinated instead of assigned to concurrent streams. The editor stream retains the remaining workbench components. Existing helpers directly under `src/core/engine/` stay with the integrator until extracted into the stream-owned command/notation directories. The geometry stream owns the existing `src/workers/layout-client.ts` and `src/workers/layout.worker.ts` as well as its reserved layout subdirectory.
+
 Directory entries include descendants. Each stream owns `tests/unit/<stream>/` and `tests/fixtures/<stream>/` under its name in the first column. The integrator also owns `scripts/`, `tests/unit/shared/`, `tests/unit/contracts/` and `tests/fixtures/contracts/`, which verify shared infrastructure and contracts. The integrator owns the shared schemas in `src/core/schema/` and all public port types in `src/core/ports/`, including geometry and scene I/O. Streams implement those interfaces and route contract changes through the integrator.
 
 | Stream | Exclusive paths and outcome | Contract and integration dependency | Acceptance |

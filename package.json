@@ -2,38 +2,45 @@
   "name": "casemodel",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
+  "description": "Local-first web CASE workbench for IDEF0, DFD, and IDEF3 process modeling.",
   "engines": {
-    "node": "24.x"
+    "node": ">=24.14.1 <25.0.0"
   },
   "scripts": {
     "dev": "next dev",
-    "typecheck": "tsc --noEmit -p tsconfig.pure.json && tsc --noEmit",
-    "lint": "eslint . --max-warnings=0",
+    "build": "next build && node scripts/normalize-export-segments.mjs",
+    "typecheck": "next typegen && tsc --noEmit -p tsconfig.pure.json && tsc --noEmit",
+    "lint": "eslint . --max-warnings=0 && node scripts/check-boundaries.mjs",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
     "test:unit": "vitest run",
-    "build": "next build",
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "5.2.8",
-    "lucide-react": "1.61.0",
+    "@xyflow/react": "13.0.3",
+    "elkjs": "0.12.2",
+    "html-to-image": "1.11.13",
+    "jspdf": "4.2.1",
+    "lucide-react": "1.82.0",
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "zundo": "2.3.0",
+    "zustand": "5.1.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
-    "@tailwindcss/postcss": "4.3.3",
-    "@types/node": "^24.0.0",
-    "@types/react": "19.3.0",
+    "@fontsource/ibm-plex-mono": "5.3.0",
+    "@fontsource/inter": "5.3.0",
+    "@fontsource/jetbrains-mono": "5.3.0",
+    "@playwright/test": "1.65.1",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "eslint": "^9.0.0",
+    "eslint": "9.39.5",
     "eslint-config-next": "16.4.6",
-    "postcss": "^8.5.0",
-    "tailwindcss": "4.3.3",
+    "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
-    "vite": "8.3.5",
-    "vitest": "5.0.5"
+    "vitest": "5.1.2"
   }
 }

@@ -2,7 +2,7 @@
 
 A local-first web CASE workbench for IDEF0, DFD and IDEF3 process modeling, with an architectural path to ERwin-style data modeling.
 
-The initial App Router shell defines the Russian editor entry at `/editor/`.
+Current stage: an integrated BPwin-style Russian workbench with IDEF0/DFD/IDEF3 editing, ELK placement, routing, local persistence and exports. The portable S2 contracts and the workbench share one document format. Adapting the existing geometry/export drivers to those ports and full feature/release qualification remain open (see [TASKLIST.md](TASKLIST.md) and [docs/CONTRACTS.md](docs/CONTRACTS.md)).
 
 See [the architecture baseline](docs/ARCHITECTURE.md) for confirmed requirements, module boundaries, the domain model, diagnostics, persistence, exports, delivery stages and open technical decisions.
 
@@ -12,15 +12,4 @@ The product interface is Russian. Source code and engineering documentation are 
 
 ## Local verification
 
-Use the Node.js version in `.nvmrc`. Install from the lockfile with `npm ci`. If the lockfile has yet to be generated, run `npm install` with registry access first and retain `package-lock.json`. Install Chromium with `npx playwright install chromium`.
-
-```sh
-npm run typecheck
-npm run lint
-npm run test:unit
-npm run build
-npm run test:e2e
-git diff --check
-```
-
-Unit tests run once with Vitest in Node.js. The Playwright smoke test starts a loopback server from the production export in `out/`, opens `/editor/` directly, and checks the Russian heading and locally served Cyrillic Inter. Generate `out/` with the build command before running the smoke test.
+Use the Node.js 24 version in `.nvmrc`. Run `npm ci`, then `npx playwright install chromium` once. Run `npm run typecheck`, `npm run lint`, `npm run test:unit`, `npm run build`, and `npm run test:e2e` in that order. E2E starts its own static server for `out/`; it does not reuse a development server. Cyrillic fonts are bundled and served from the same origin. CI runs these gates for pull requests and pushes to `dev` and `main`.
