@@ -15,9 +15,9 @@ import {
 } from '@/application/workbench';
 import type {
   ClockPort,
-  ExportPort,
+  WorkbenchExportPort,
   IdGeneratorPort,
-  PlacementPort,
+  WorkbenchPlacementPort,
   RepositoryPort,
   TextMeasurementPort,
 } from '@/core/ports';
@@ -120,12 +120,12 @@ export interface WorkbenchActions {
   exportProjectJson: () => FileArtifact;
   exportActiveDiagramSvg: (ids: IdGeneratorPort) => Result<FileArtifact, ExportError>;
   exportSnapshot: (
-    exporter: ExportPort,
+    exporter: WorkbenchExportPort,
     request: ExportRequest,
     ids: IdGeneratorPort,
   ) => Promise<Result<FileArtifact, ExportError>>;
   runAutoLayout: (
-    placement: PlacementPort,
+    placement: WorkbenchPlacementPort,
     textMeasurer: TextMeasurementPort,
     clock: ClockPort,
     ids: IdGeneratorPort,

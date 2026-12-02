@@ -9,7 +9,7 @@ import {
   resolveNodeDimensions,
   snapToGrid,
 } from '@/core/layout/placement';
-import type { LayoutSettings, PlacementMode, PlacementPort, TextMeasurement } from '@/core/ports';
+import type { LayoutSettings, PlacementMode, WorkbenchPlacementPort, TextMeasurement } from '@/core/ports';
 import {
   ok,
   type By,
@@ -22,9 +22,9 @@ import {
 } from '@/core/schema';
 
 /**
- * PlacementPort implementation using deterministic IDEF0 staircase rules and bundled elkjs for DFD/IDEF3.
+ * WorkbenchPlacementPort implementation using deterministic IDEF0 staircase rules and bundled elkjs for DFD/IDEF3.
  */
-export class ElkPlacementAdapter implements PlacementPort {
+export class ElkPlacementAdapter implements WorkbenchPlacementPort {
   private readonly elk = new ELK();
 
   async place(

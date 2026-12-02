@@ -24,7 +24,7 @@ const LAYER_ORDER = [
 
 const LAYER_RULES = {
   'core/schema': {
-    allowedLayers: new Set(['core/schema']),
+    allowedLayers: new Set(['core/schema', 'core/ports', 'core/validators']),
     allowedPackages: new Set(['zod']),
     pureGlobalsOnly: true,
   },

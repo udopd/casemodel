@@ -1,681 +1,379 @@
-import {
-  err,
-  migrateAndParseDocumentShape,
-  ok,
-  type Concept,
-  type Decomposition,
-  type Diagram,
-  type DiagramId,
-  type End,
-  type EnvelopeHeaderError,
-  type Node,
-  type NodeId,
-  type ProcessModel,
-  type ProjectDocument,
-  type Result,
-} from '@/core/schema';
+import { migrateAndParseDocumentShape, type EnvelopeHeaderError } from '../schema/migrations';
+import type { EntityId, EndId } from "../schema/common/identity.ts";
+import type { BoundaryBinding, Decomposition, Target } from "../schema/process/decomposition.ts";
+import type { Diagram, End, Node, Relation, Side } from "../schema/process/diagram.ts";
+import type { ProcessModel, ProjectDocument } from "../schema/project.ts";
+import type { Result } from "../ports/result.ts";
 
-export interface StructureIssue {
-  readonly code:
-    | 'duplicate_id'
-    | 'missing_reference'
-    | 'invalid_root'
-    | 'hierarchy_cycle'
-    | 'unreachable_diagram'
-    | 'duplicate_decomposition'
-    | 'invalid_vocabulary'
-    | 'invalid_composition_cycle'
-    | 'invalid_endpoint_scope'
-    | 'self_end_id_collision'
-    | 'invalid_binding'
-    | 'invalid_presentation';
-  readonly subjectId?: string;
-  readonly detail: string;
-}
+export type StructureIssue = {
+  code:
+    | "duplicateId" | "missingReference" | "wrongOwner" | "conceptCycle"
+    | "invalidModelCount" | "invalidHierarchy" | "invalidBinding" | "missingBounds";
+  subject: string;
+};
 
-function registerUniqueId(seen: Set<string>, id: string, issues: StructureIssue[], detail: string): void {
-  if (seen.has(id)) {
-    issues.push({ code: 'duplicate_id', subjectId: id, detail });
-    return;
-  }
-  seen.add(id);
-}
+const nodeKinds: Record<Diagram["notation"], readonly Node["kind"][]> = {
+  IDEF0: ["activity"],
+  DFD: ["process", "external", "store"],
+  IDEF3: ["uow", "junction", "referent"],
+};
+const relationKinds: Record<Diagram["notation"], readonly Relation["kind"][]> = {
+  IDEF0: ["segment"],
+  DFD: ["dataFlow"],
+  IDEF3: ["precedence", "relational", "objectFlow"],
+};
+const childNotations: Record<Decomposition["policy"], Diagram["notation"]> = {
+  icom: "IDEF0", toDfd: "DFD", toIdef3: "IDEF3", balance: "DFD", scenario: "IDEF3",
+};
+const parentKinds: Record<Decomposition["policy"], Node["kind"]> = {
+  icom: "activity", toDfd: "activity", toIdef3: "activity", balance: "process", scenario: "uow",
+};
+const icomRoles: Record<Side, BoundaryBinding["role"]> = {
+  left: "I", top: "C", right: "O", bottom: "M",
+};
 
-function validateEndTarget(
-  end: End,
-  diagram: Diagram,
-  nodeIds: Set<string>,
-  boundaryIds: Set<string>,
-  networkVertices: Map<string, string>,
-  expectedNetworkId: string | null,
-  issues: StructureIssue[],
-): void {
-  if ('node' in end.at) {
-    if (!nodeIds.has(end.at.node)) {
-      issues.push({
-        code: 'invalid_endpoint_scope',
-        subjectId: end.id,
-        detail: `Endpoint node ${end.at.node} is missing from diagram ${diagram.id}.`,
-      });
+function* ownedIds(document: ProjectDocument): Generator<EntityId> {
+  yield document.id;
+  for (const model of document.models) {
+    yield model.id;
+    for (const concept of model.dictionary) yield concept.id;
+    for (const decomposition of model.decompositions) {
+      yield decomposition.id;
+      for (const binding of decomposition.bindings) yield binding.id;
     }
-    return;
-  }
-  if ('boundary' in end.at) {
-    if (!boundaryIds.has(end.at.boundary)) {
-      issues.push({
-        code: 'invalid_endpoint_scope',
-        subjectId: end.id,
-        detail: `Endpoint boundary ${end.at.boundary} is missing from diagram ${diagram.id}.`,
-      });
-    }
-    return;
-  }
-  const ownerNet = networkVertices.get(end.at.vertex);
-  if (!ownerNet) {
-    issues.push({
-      code: 'invalid_endpoint_scope',
-      subjectId: end.id,
-      detail: `Endpoint vertex ${end.at.vertex} is missing from diagram ${diagram.id}.`,
-    });
-  } else if (expectedNetworkId !== null && ownerNet !== expectedNetworkId) {
-    issues.push({
-      code: 'invalid_endpoint_scope',
-      subjectId: end.id,
-      detail: `Segment vertex ${end.at.vertex} belongs to network ${ownerNet} instead of ${expectedNetworkId}.`,
-    });
-  }
-}
-
-function validateCompositionAcyclicity(
-  conceptsById: Map<string, Concept>,
-  issues: StructureIssue[],
-): void {
-  const state = new Map<string, 'visiting' | 'visited'>();
-
-  function dfs(id: string): void {
-    const current = state.get(id);
-    if (current === 'visited') return;
-    if (current === 'visiting') {
-      issues.push({
-        code: 'invalid_composition_cycle',
-        subjectId: id,
-        detail: `Flow concept composition cycle detected at ${id}.`,
-      });
-      return;
-    }
-
-    const concept = conceptsById.get(id);
-    if (!concept || concept.kind !== 'flow') return;
-
-    state.set(id, 'visiting');
-    for (const partId of concept.parts) {
-      const part = conceptsById.get(partId);
-      if (!part || part.kind !== 'flow') {
-        issues.push({
-          code: 'missing_reference',
-          subjectId: id,
-          detail: `Flow concept ${id} references missing or non-flow part ${partId}.`,
-        });
-      } else {
-        dfs(partId);
-      }
-    }
-    state.set(id, 'visited');
-  }
-
-  for (const id of conceptsById.keys()) {
-    dfs(id);
-  }
-}
-
-function isPolicyCompatible(parentNode: Node, childDiagram: Diagram, policy: Decomposition['policy']): boolean {
-  if (parentNode.kind === 'activity') {
-    if (policy === 'icom') return childDiagram.notation === 'IDEF0';
-    if (policy === 'toDfd') return childDiagram.notation === 'DFD';
-    if (policy === 'toIdef3') return childDiagram.notation === 'IDEF3';
-    return false;
-  }
-  if (parentNode.kind === 'process') {
-    return policy === 'balance' && childDiagram.notation === 'DFD';
-  }
-  if (parentNode.kind === 'uow') {
-    return policy === 'scenario' && childDiagram.notation === 'IDEF3';
-  }
-  return false;
-}
-
-function validateProcessModelStructure(
-  model: ProcessModel,
-  globalIds: Set<string>,
-  issues: StructureIssue[],
-): {
-  nodeMap: Map<NodeId, { diagram: Diagram; node: Node }>;
-  diagramMap: Map<DiagramId, Diagram>;
-  boundaryIds: Set<string>;
-  vertexIds: Set<string>;
-  endIds: Set<string>;
-  relationIds: Set<string>;
-  conceptIds: Set<string>;
-  entityIds: Set<string>;
-} {
-  registerUniqueId(globalIds, model.id, issues, `Duplicate model id ${model.id}.`);
-
-  const conceptsById = new Map<string, Concept>();
-  const conceptIds = new Set<string>();
-  const entityIds = new Set<string>();
-
-  for (const concept of model.dictionary) {
-    registerUniqueId(globalIds, concept.id, issues, `Duplicate concept id ${concept.id}.`);
-    conceptsById.set(concept.id, concept);
-    conceptIds.add(concept.id);
-    entityIds.add(concept.id);
-  }
-  validateCompositionAcyclicity(conceptsById, issues);
-
-  const diagramMap = new Map<DiagramId, Diagram>();
-  const nodeMap = new Map<NodeId, { diagram: Diagram; node: Node }>();
-  const boundaryIds = new Set<string>();
-  const vertexIds = new Set<string>();
-  const endIds = new Set<string>();
-  const relationIds = new Set<string>();
-
-  for (const diagram of model.diagrams) {
-    registerUniqueId(globalIds, diagram.id, issues, `Duplicate diagram id ${diagram.id}.`);
-    diagramMap.set(diagram.id, diagram);
-    entityIds.add(diagram.id);
-
-    const localNodes = new Set<string>();
-    const localBoundaries = new Set<string>();
-    const localNetworks = new Set<string>();
-    const localVertexNetwork = new Map<string, string>();
-
-    for (const node of diagram.nodes) {
-      registerUniqueId(globalIds, node.id, issues, `Duplicate node id ${node.id}.`);
-      localNodes.add(node.id);
-      nodeMap.set(node.id, { diagram, node });
-      entityIds.add(node.id);
-
-      if (diagram.notation === 'IDEF0' && node.kind !== 'activity') {
-        issues.push({
-          code: 'invalid_vocabulary',
-          subjectId: node.id,
-          detail: `IDEF0 diagram ${diagram.id} cannot contain node kind ${node.kind}.`,
-        });
-      }
-      if (diagram.notation === 'DFD' && !['process', 'external', 'store'].includes(node.kind)) {
-        issues.push({
-          code: 'invalid_vocabulary',
-          subjectId: node.id,
-          detail: `DFD diagram ${diagram.id} cannot contain node kind ${node.kind}.`,
-        });
-      }
-      if (diagram.notation === 'IDEF3' && !['uow', 'junction', 'referent'].includes(node.kind)) {
-        issues.push({
-          code: 'invalid_vocabulary',
-          subjectId: node.id,
-          detail: `IDEF3 diagram ${diagram.id} cannot contain node kind ${node.kind}.`,
-        });
-      }
-
-      if (node.kind === 'external' || node.kind === 'store') {
-        const concept = conceptsById.get(node.concept);
-        if (!concept || concept.kind !== node.kind) {
-          issues.push({
-            code: 'missing_reference',
-            subjectId: node.id,
-            detail: `DFD ${node.kind} ${node.id} requires concept of kind ${node.kind}.`,
-          });
-        }
-      }
-    }
-
-    if (diagram.notation === 'IDEF3' && diagram.boundaries.length > 0) {
-      issues.push({
-        code: 'invalid_vocabulary',
-        subjectId: diagram.id,
-        detail: `IDEF3 diagram ${diagram.id} cannot own flow boundaries.`,
-      });
-    }
-
-    for (const boundary of diagram.boundaries) {
-      registerUniqueId(globalIds, boundary.id, issues, `Duplicate boundary id ${boundary.id}.`);
-      localBoundaries.add(boundary.id);
-      boundaryIds.add(boundary.id);
-      entityIds.add(boundary.id);
-
-      const concept = conceptsById.get(boundary.concept);
-      if (!concept || concept.kind !== 'flow') {
-        issues.push({
-          code: 'missing_reference',
-          subjectId: boundary.id,
-          detail: `Boundary ${boundary.id} must reference a flow concept.`,
-        });
-      }
-    }
-
-    if (diagram.notation !== 'IDEF0' && diagram.networks.length > 0) {
-      issues.push({
-        code: 'invalid_vocabulary',
-        subjectId: diagram.id,
-        detail: `Only IDEF0 diagrams can own arrow networks (${diagram.id}).`,
-      });
-    }
-
-    for (const network of diagram.networks) {
-      registerUniqueId(globalIds, network.id, issues, `Duplicate network id ${network.id}.`);
-      localNetworks.add(network.id);
-      entityIds.add(network.id);
-      for (const vertex of network.vertices) {
-        registerUniqueId(globalIds, vertex.id, issues, `Duplicate vertex id ${vertex.id}.`);
-        localVertexNetwork.set(vertex.id, network.id);
-        vertexIds.add(vertex.id);
-        entityIds.add(vertex.id);
-      }
-    }
-
-    for (const relation of diagram.relations) {
-      registerUniqueId(globalIds, relation.id, issues, `Duplicate relation id ${relation.id}.`);
-      relationIds.add(relation.id);
-      entityIds.add(relation.id);
-
-      if (relation.from.id === relation.to.id) {
-        issues.push({
-          code: 'self_end_id_collision',
-          subjectId: relation.id,
-          detail: `Relation ${relation.id} must own two distinct EndIds.`,
-        });
-      }
-      registerUniqueId(globalIds, relation.from.id, issues, `Duplicate end id ${relation.from.id}.`);
-      registerUniqueId(globalIds, relation.to.id, issues, `Duplicate end id ${relation.to.id}.`);
-      endIds.add(relation.from.id);
-      endIds.add(relation.to.id);
-      entityIds.add(relation.from.id);
-      entityIds.add(relation.to.id);
-
-      if (diagram.notation === 'IDEF0' && relation.kind !== 'segment') {
-        issues.push({
-          code: 'invalid_vocabulary',
-          subjectId: relation.id,
-          detail: `IDEF0 diagram ${diagram.id} only permits segment relations.`,
-        });
-      }
-      if (diagram.notation === 'DFD' && relation.kind !== 'dataFlow') {
-        issues.push({
-          code: 'invalid_vocabulary',
-          subjectId: relation.id,
-          detail: `DFD diagram ${diagram.id} only permits dataFlow relations.`,
-        });
-      }
-      if (
-        diagram.notation === 'IDEF3' &&
-        !['precedence', 'relational', 'objectFlow'].includes(relation.kind)
-      ) {
-        issues.push({
-          code: 'invalid_vocabulary',
-          subjectId: relation.id,
-          detail: `IDEF3 diagram ${diagram.id} cannot contain relation kind ${relation.kind}.`,
-        });
-      }
-
-      let expectedNet: string | null = null;
-      if (relation.kind === 'segment') {
-        if (!localNetworks.has(relation.network)) {
-          issues.push({
-            code: 'missing_reference',
-            subjectId: relation.id,
-            detail: `Segment ${relation.id} references unknown network ${relation.network}.`,
-          });
-        } else {
-          expectedNet = relation.network;
-        }
-      }
-
-      if (relation.kind === 'segment' || relation.kind === 'dataFlow') {
-        const concept = conceptsById.get(relation.concept);
-        if (!concept || concept.kind !== 'flow') {
-          issues.push({
-            code: 'missing_reference',
-            subjectId: relation.id,
-            detail: `Relation ${relation.id} must reference a flow concept.`,
-          });
-        }
-      }
-
-      validateEndTarget(
-        relation.from,
-        diagram,
-        localNodes,
-        localBoundaries,
-        localVertexNetwork,
-        expectedNet,
-        issues,
-      );
-      validateEndTarget(
-        relation.to,
-        diagram,
-        localNodes,
-        localBoundaries,
-        localVertexNetwork,
-        expectedNet,
-        issues,
-      );
-    }
-  }
-
-  // Validate cross-diagram referent targets after collecting all nodes/diagrams
-  for (const diagram of model.diagrams) {
-    for (const node of diagram.nodes) {
-      if (node.kind !== 'referent') continue;
-      if ('node' in node.target && !nodeMap.has(node.target.node)) {
-        issues.push({
-          code: 'missing_reference',
-          subjectId: node.id,
-          detail: `Referent ${node.id} targets missing node ${node.target.node}.`,
-        });
-      } else if ('diagram' in node.target && !diagramMap.has(node.target.diagram)) {
-        issues.push({
-          code: 'missing_reference',
-          subjectId: node.id,
-          detail: `Referent ${node.id} targets missing diagram ${node.target.diagram}.`,
-        });
-      }
-    }
-  }
-
-  // Root diagram validation
-  const rootDiagram = diagramMap.get(model.root);
-  if (!rootDiagram || rootDiagram.notation !== 'IDEF0') {
-    issues.push({
-      code: 'invalid_root',
-      subjectId: model.root,
-      detail: 'Process model root diagram must exist and use IDEF0 notation.',
-    });
-  }
-
-  // Decomposition tree & binding validation
-  const incomingCount = new Map<DiagramId, number>();
-  for (const d of model.diagrams) incomingCount.set(d.id, 0);
-  const decomposedParentNodes = new Set<NodeId>();
-  const childrenByParentDiagram = new Map<DiagramId, DiagramId[]>();
-
-  for (const dec of model.decompositions) {
-    registerUniqueId(globalIds, dec.id, issues, `Duplicate decomposition id ${dec.id}.`);
-    entityIds.add(dec.id);
-
-    if (decomposedParentNodes.has(dec.parentNode)) {
-      issues.push({
-        code: 'duplicate_decomposition',
-        subjectId: dec.parentNode,
-        detail: `Node ${dec.parentNode} has more than one decomposition.`,
-      });
-    }
-    decomposedParentNodes.add(dec.parentNode);
-
-    const parentOwner = nodeMap.get(dec.parentNode);
-    const childDiagram = diagramMap.get(dec.child);
-    if (!parentOwner) {
-      issues.push({
-        code: 'missing_reference',
-        subjectId: dec.id,
-        detail: `Decomposition ${dec.id} references missing parent node ${dec.parentNode}.`,
-      });
-    }
-    if (!childDiagram) {
-      issues.push({
-        code: 'missing_reference',
-        subjectId: dec.id,
-        detail: `Decomposition ${dec.id} references missing child diagram ${dec.child}.`,
-      });
-    }
-
-    if (parentOwner && childDiagram) {
-      if (dec.child === model.root) {
-        issues.push({
-          code: 'hierarchy_cycle',
-          subjectId: dec.id,
-          detail: `Root diagram ${model.root} cannot be a decomposition child.`,
-        });
-      }
-      if (!isPolicyCompatible(parentOwner.node, childDiagram, dec.policy)) {
-        issues.push({
-          code: 'invalid_vocabulary',
-          subjectId: dec.id,
-          detail: `Policy ${dec.policy} incompatible with parent ${parentOwner.node.kind} and child ${childDiagram.notation}.`,
-        });
-      }
-      incomingCount.set(childDiagram.id, (incomingCount.get(childDiagram.id) ?? 0) + 1);
-      const siblings = childrenByParentDiagram.get(parentOwner.diagram.id) ?? [];
-      siblings.push(childDiagram.id);
-      childrenByParentDiagram.set(parentOwner.diagram.id, siblings);
-
-      // Index parent node incidences and child target IDs
-      const parentNodeEndIds = new Set<string>();
-      for (const rel of parentOwner.diagram.relations) {
-        if ('node' in rel.from.at && rel.from.at.node === dec.parentNode) {
-          parentNodeEndIds.add(rel.from.id);
-        }
-        if ('node' in rel.to.at && rel.to.at.node === dec.parentNode) {
-          parentNodeEndIds.add(rel.to.id);
-        }
-      }
-      const childNodeIds = new Set(childDiagram.nodes.map((n) => n.id));
-      const childBoundaryIds = new Set(childDiagram.boundaries.map((b) => b.id));
-      const liveBoundParentEnds = new Set<string>();
-
-      for (const binding of dec.bindings) {
-        registerUniqueId(globalIds, binding.id, issues, `Duplicate binding id ${binding.id}.`);
-        entityIds.add(binding.id);
-
-        if (binding.state !== 'orphan') {
-          if (!parentNodeEndIds.has(binding.parent)) {
-            issues.push({
-              code: 'invalid_binding',
-              subjectId: binding.id,
-              detail: `Live binding ${binding.id} references missing parent end ${binding.parent}.`,
-            });
-          }
-          if (liveBoundParentEnds.has(binding.parent)) {
-            issues.push({
-              code: 'invalid_binding',
-              subjectId: binding.id,
-              detail: `Multiple live bindings reference parent end ${binding.parent}.`,
-            });
-          }
-          liveBoundParentEnds.add(binding.parent);
-        }
-
-        if (binding.state === 'bound' && binding.targets.length === 0) {
-          issues.push({
-            code: 'invalid_binding',
-            subjectId: binding.id,
-            detail: `Bound binding ${binding.id} must have at least one child target.`,
-          });
-        }
-
-        if (binding.state !== 'excluded') {
-          for (const target of binding.targets) {
-            if ('boundary' in target && !childBoundaryIds.has(target.boundary)) {
-              issues.push({
-                code: 'invalid_binding',
-                subjectId: binding.id,
-                detail: `Binding ${binding.id} targets missing child boundary ${target.boundary}.`,
-              });
-            }
-            if ('node' in target && !childNodeIds.has(target.node)) {
-              issues.push({
-                code: 'invalid_binding',
-                subjectId: binding.id,
-                detail: `Binding ${binding.id} targets missing child node ${target.node}.`,
-              });
-            }
-          }
-        }
-      }
-    }
-  }
-
-  for (const [dgmId, count] of incomingCount.entries()) {
-    if (dgmId === model.root && count !== 0) {
-      issues.push({
-        code: 'hierarchy_cycle',
-        subjectId: dgmId,
-        detail: `Root diagram ${dgmId} must have 0 incoming decompositions.`,
-      });
-    } else if (dgmId !== model.root && count !== 1) {
-      issues.push({
-        code: 'unreachable_diagram',
-        subjectId: dgmId,
-        detail: `Non-root diagram ${dgmId} must have exactly 1 incoming decomposition (found ${count}).`,
-      });
-    }
-  }
-
-  // Reachability + cycle check from root
-  if (rootDiagram) {
-    const visited = new Set<DiagramId>();
-    const active = new Set<DiagramId>();
-
-    function walkHierarchy(dId: DiagramId): void {
-      if (active.has(dId)) {
-        issues.push({
-          code: 'hierarchy_cycle',
-          subjectId: dId,
-          detail: `Decomposition hierarchy cycle detected at ${dId}.`,
-        });
-        return;
-      }
-      if (visited.has(dId)) return;
-      visited.add(dId);
-      active.add(dId);
-      for (const childId of childrenByParentDiagram.get(dId) ?? []) {
-        walkHierarchy(childId);
-      }
-      active.delete(dId);
-    }
-
-    walkHierarchy(rootDiagram.id);
-
     for (const diagram of model.diagrams) {
-      if (!visited.has(diagram.id)) {
-        issues.push({
-          code: 'unreachable_diagram',
-          subjectId: diagram.id,
-          detail: `Diagram ${diagram.id} is not reachable from root ${model.root}.`,
-        });
+      yield diagram.id;
+      for (const node of diagram.nodes) yield node.id;
+      for (const relation of diagram.relations) {
+        yield relation.id;
+        yield relation.from.id;
+        yield relation.to.id;
+      }
+      for (const boundary of diagram.boundaries) yield boundary.id;
+      for (const network of diagram.networks) {
+        yield network.id;
+        for (const vertex of network.vertices) yield vertex.id;
       }
     }
   }
+}
 
+function byId<T extends { id: string }>(entries: readonly T[]) {
+  return new Map<string, T>(entries.map((entry) => [entry.id, entry]));
+}
+
+function indexDiagram(diagram: Diagram) {
+  const vertexNetworks = new Map<string, string>();
+  const ends = new Map<string, { end: End; direction: "from" | "to" }>();
+  for (const network of diagram.networks) {
+    for (const vertex of network.vertices) vertexNetworks.set(vertex.id, network.id);
+  }
+  for (const { from, to } of diagram.relations) {
+    ends.set(from.id, { end: from, direction: "from" });
+    ends.set(to.id, { end: to, direction: "to" });
+  }
   return {
-    nodeMap,
-    diagramMap,
-    boundaryIds,
-    vertexIds,
-    endIds,
-    relationIds,
-    conceptIds,
-    entityIds,
+    diagram,
+    nodes: byId(diagram.nodes),
+    boundaries: byId(diagram.boundaries),
+    networks: byId(diagram.networks),
+    vertexNetworks,
+    ends,
   };
 }
 
-/**
- * Validates all structural invariants across a ProjectDocument (unique IDs, ownership,
- * acyclic decomposition tree, vocabulary, endpoints, and presentation hygiene).
- */
-export function validateStructure(doc: ProjectDocument): Result<ProjectDocument, StructureIssue[]> {
-  const issues: StructureIssue[] = [];
-  const globalIds = new Set<string>();
-  registerUniqueId(globalIds, doc.id, issues, `Duplicate project id ${doc.id}.`);
+type DiagramIndex = ReturnType<typeof indexDiagram>;
 
-  const model = doc.models[0];
-  if (!model) {
-    return err([{ code: 'invalid_root', detail: 'ProjectDocument must contain one process model.' }]);
+function indexModel(model: ProcessModel) {
+  const nodes = new Map<string, { node: Node; owner: DiagramIndex }>();
+  const diagrams = new Map<string, DiagramIndex>();
+  for (const diagram of model.diagrams) {
+    const owner = indexDiagram(diagram);
+    diagrams.set(diagram.id, owner);
+    for (const node of diagram.nodes) nodes.set(node.id, { node, owner });
   }
-
-  const index = validateProcessModelStructure(model, globalIds, issues);
-
-  // Presentation integrity
-  for (const nodeId of index.nodeMap.keys()) {
-    if (!doc.presentation.nodes[nodeId]) {
-      issues.push({
-        code: 'invalid_presentation',
-        subjectId: nodeId,
-        detail: `Live node ${nodeId} is missing presentation bounds.`,
-      });
-    }
-  }
-  for (const presNodeId of Object.keys(doc.presentation.nodes)) {
-    if (!index.nodeMap.has(presNodeId as NodeId)) {
-      issues.push({
-        code: 'invalid_presentation',
-        subjectId: presNodeId,
-        detail: `Presentation node entry ${presNodeId} does not belong to any live node.`,
-      });
-    }
-  }
-  for (const anchorId of Object.keys(doc.presentation.anchors)) {
-    if (!index.boundaryIds.has(anchorId) && !index.vertexIds.has(anchorId)) {
-      issues.push({
-        code: 'invalid_presentation',
-        subjectId: anchorId,
-        detail: `Presentation anchor ${anchorId} has no live boundary or vertex.`,
-      });
-    }
-  }
-  for (const endId of Object.keys(doc.presentation.endOffsets)) {
-    if (!index.endIds.has(endId)) {
-      issues.push({
-        code: 'invalid_presentation',
-        subjectId: endId,
-        detail: `Presentation endOffset ${endId} has no live End.`,
-      });
-    }
-  }
-  for (const relId of Object.keys(doc.presentation.relations)) {
-    if (!index.relationIds.has(relId)) {
-      issues.push({
-        code: 'invalid_presentation',
-        subjectId: relId,
-        detail: `Presentation relation ${relId} has no live Relation.`,
-      });
-    }
-  }
-  for (const styleId of Object.keys(doc.presentation.styles)) {
-    if (!index.entityIds.has(styleId) && styleId !== doc.id && styleId !== model.id) {
-      issues.push({
-        code: 'invalid_presentation',
-        subjectId: styleId,
-        detail: `Presentation style ${styleId} has no live owner.`,
-      });
-    }
-  }
-  for (const pageId of Object.keys(doc.presentation.pages)) {
-    if (!index.diagramMap.has(pageId as DiagramId)) {
-      issues.push({
-        code: 'invalid_presentation',
-        subjectId: pageId,
-        detail: `Presentation page ${pageId} has no live diagram.`,
-      });
-    }
-  }
-
-  return issues.length === 0 ? ok(doc) : err(issues);
+  return { nodes, diagrams, concepts: byId(model.dictionary) };
 }
 
-/**
- * Decodes an unknown JSON value through format/version checks, Zod shape validation,
- * and structural reference verification. Rejects corruption while preserving invalid notation drafts.
- */
+type ModelIndex = ReturnType<typeof indexModel>;
+
+function checkDictionary(index: ModelIndex): StructureIssue | undefined {
+  const incoming = new Map<string, number>();
+  for (const id of index.concepts.keys()) incoming.set(id, 0);
+
+  for (const concept of index.concepts.values()) {
+    if (concept.kind !== "flow") continue;
+    for (const part of concept.parts) {
+      const referenced = index.concepts.get(part);
+      if (!referenced) return { code: "missingReference", subject: part };
+      if (referenced.kind !== "flow") return { code: "wrongOwner", subject: part };
+      incoming.set(part, (incoming.get(part) ?? 0) + 1);
+    }
+  }
+
+  const ready = [...index.concepts.values()].filter(({ id }) => incoming.get(id) === 0);
+  for (const concept of ready) {
+    incoming.delete(concept.id);
+    if (concept.kind !== "flow") continue;
+    for (const part of concept.parts) {
+      const remaining = (incoming.get(part) ?? 0) - 1;
+      incoming.set(part, remaining);
+      const referenced = index.concepts.get(part);
+      if (remaining === 0 && referenced) ready.push(referenced);
+    }
+  }
+
+  for (const id of incoming.keys()) return { code: "conceptCycle", subject: id };
+}
+
+function checkConcept(
+  index: ModelIndex,
+  id: string,
+  kind: "flow" | "external" | "store",
+): StructureIssue | undefined {
+  const concept = index.concepts.get(id);
+  if (!concept) return { code: "missingReference", subject: id };
+  if (concept.kind !== kind) return { code: "wrongOwner", subject: id };
+}
+
+function checkEnd(
+  owner: DiagramIndex, relation: Relation, end: End,
+): StructureIssue | undefined {
+  const { at } = end;
+  if (end.tunnelBelow && !(owner.diagram.notation === "IDEF0" && "node" in at)) {
+    return { code: "wrongOwner", subject: end.id };
+  }
+  if ("node" in at) {
+    if (!owner.nodes.has(at.node)) return { code: "missingReference", subject: at.node };
+  } else if ("boundary" in at) {
+    if (!owner.boundaries.has(at.boundary)) return { code: "missingReference", subject: at.boundary };
+  } else {
+    const network = owner.vertexNetworks.get(at.vertex);
+    if (!network) return { code: "missingReference", subject: at.vertex };
+    if (relation.kind !== "segment" || relation.network !== network) {
+      return { code: "wrongOwner", subject: at.vertex };
+    }
+  }
+}
+
+function checkDiagram(index: ModelIndex, owner: DiagramIndex, isRoot: boolean): StructureIssue | undefined {
+  const { diagram } = owner;
+  const { notation } = diagram;
+  if (notation !== "IDEF0" && diagram.networks.length > 0) {
+    return { code: "wrongOwner", subject: diagram.id };
+  }
+  if (notation === "IDEF3" && diagram.boundaries.length > 0) {
+    return { code: "wrongOwner", subject: diagram.id };
+  }
+
+  for (const node of diagram.nodes) {
+    if (!nodeKinds[notation].includes(node.kind)) return { code: "wrongOwner", subject: node.id };
+    if (node.kind === "store" || node.kind === "external") {
+      const issue = checkConcept(index, node.concept, node.kind);
+      if (issue) return issue;
+    }
+    if (node.kind === "referent") {
+      if ("node" in node.target && !index.nodes.has(node.target.node)) {
+        return { code: "missingReference", subject: node.target.node };
+      }
+      if ("diagram" in node.target && !index.diagrams.has(node.target.diagram)) {
+        return { code: "missingReference", subject: node.target.diagram };
+      }
+    }
+  }
+
+  for (const boundary of diagram.boundaries) {
+    if (boundary.tunnelAbove && (notation !== "IDEF0" || isRoot)) {
+      return { code: "wrongOwner", subject: boundary.id };
+    }
+    const issue = checkConcept(index, boundary.concept, "flow");
+    if (issue) return issue;
+  }
+
+  for (const relation of diagram.relations) {
+    if (!relationKinds[notation].includes(relation.kind)) {
+      return { code: "wrongOwner", subject: relation.id };
+    }
+    if (relation.kind === "segment" && !owner.networks.has(relation.network)) {
+      return { code: "missingReference", subject: relation.network };
+    }
+    if ("concept" in relation) {
+      const issue = checkConcept(index, relation.concept, "flow");
+      if (issue) return issue;
+    }
+    const issue = checkEnd(owner, relation, relation.from) ?? checkEnd(owner, relation, relation.to);
+    if (issue) return issue;
+  }
+}
+
+function checkTarget(
+  child: DiagramIndex, policy: Decomposition["policy"], target: Target,
+): StructureIssue | undefined {
+  if ("boundary" in target) {
+    if (!child.boundaries.has(target.boundary)) return { code: "missingReference", subject: target.boundary };
+    if (policy === "scenario" || policy === "toIdef3") {
+      return { code: "wrongOwner", subject: target.boundary };
+    }
+    return;
+  }
+
+  const node = child.nodes.get(target.node);
+  if (!node) return { code: "missingReference", subject: target.node };
+  if (policy !== "toIdef3" && !(policy === "toDfd" && (node.kind === "external" || node.kind === "store"))) {
+    return { code: "wrongOwner", subject: target.node };
+  }
+}
+
+function checkBindings(
+  decomposition: Decomposition, parent: DiagramIndex, child: DiagramIndex,
+): StructureIssue | undefined {
+  const usedEnds = new Set<EndId>();
+  for (const binding of decomposition.bindings) {
+    if (binding.state !== "orphan") {
+      const incidence = parent.ends.get(binding.parent);
+      if (!incidence) return { code: "missingReference", subject: binding.parent };
+      const { end, direction } = incidence;
+      if (!("node" in end.at) || end.at.node !== decomposition.parentNode) {
+        return { code: "wrongOwner", subject: binding.parent };
+      }
+      const role = parent.diagram.notation === "IDEF0"
+        ? icomRoles[end.at.side]
+        : direction === "to" ? "in" : "out";
+      if (
+        decomposition.policy === "scenario" ||
+        usedEnds.has(end.id) ||
+        binding.role !== role ||
+        binding.order !== end.order
+      ) {
+        return { code: "invalidBinding", subject: binding.id };
+      }
+      usedEnds.add(end.id);
+    }
+
+    if ("targets" in binding) {
+      for (const target of binding.targets) {
+        const issue = checkTarget(child, decomposition.policy, target);
+        if (issue) return issue;
+      }
+    }
+  }
+}
+
+function checkHierarchy(
+  model: ProcessModel, index: ModelIndex,
+): StructureIssue | undefined {
+  const root = index.diagrams.get(model.root);
+  if (!root) return { code: "missingReference", subject: model.root };
+  if (root.diagram.notation !== "IDEF0") return { code: "wrongOwner", subject: model.root };
+
+  const decomposed = new Set<string>();
+  const incoming = new Set<string>();
+  const children = new Map<string, string[]>();
+  for (const decomposition of model.decompositions) {
+    const parent = index.nodes.get(decomposition.parentNode);
+    if (!parent) return { code: "missingReference", subject: decomposition.parentNode };
+    const child = index.diagrams.get(decomposition.child);
+    if (!child) return { code: "missingReference", subject: decomposition.child };
+    if (
+      parent.node.kind !== parentKinds[decomposition.policy] ||
+      child.diagram.notation !== childNotations[decomposition.policy]
+    ) {
+      return { code: "wrongOwner", subject: decomposition.id };
+    }
+    if (
+      decomposition.child === model.root ||
+      decomposed.has(decomposition.parentNode) ||
+      incoming.has(decomposition.child)
+    ) {
+      return { code: "invalidHierarchy", subject: decomposition.id };
+    }
+
+    decomposed.add(decomposition.parentNode);
+    incoming.add(decomposition.child);
+    const siblings = children.get(parent.owner.diagram.id) ?? [];
+    siblings.push(decomposition.child);
+    children.set(parent.owner.diagram.id, siblings);
+
+    const issue = checkBindings(decomposition, parent.owner, child);
+    if (issue) return issue;
+  }
+
+  // With exactly one parent per non-root diagram, any unreachable component is
+  // either detached or cyclic. Walking only from the root cannot enter a cycle.
+  const reachable = new Set<string>();
+  const remaining: string[] = [model.root];
+  while (remaining.length > 0) {
+    const diagram = remaining.pop();
+    if (diagram === undefined) break;
+    reachable.add(diagram);
+    for (const child of children.get(diagram) ?? []) remaining.push(child);
+  }
+  for (const id of index.diagrams.keys()) {
+    if (!reachable.has(id)) return { code: "invalidHierarchy", subject: id };
+  }
+}
+
+function checkPresentation(
+  presentation: ProjectDocument["presentation"], index: ModelIndex, ids: ReadonlySet<string>,
+): StructureIssue | undefined {
+  const anchors = new Set<string>();
+  const ends = new Set<string>();
+  const relations = new Set<string>();
+  for (const owner of index.diagrams.values()) {
+    for (const id of owner.boundaries.keys()) anchors.add(id);
+    for (const id of owner.vertexNetworks.keys()) anchors.add(id);
+    for (const id of owner.ends.keys()) ends.add(id);
+    for (const relation of owner.diagram.relations) relations.add(relation.id);
+  }
+
+  const maps: [readonly string[], { has(id: string): boolean }][] = [
+    [Object.keys(presentation.nodes), index.nodes],
+    [Object.keys(presentation.anchors), anchors],
+    [Object.keys(presentation.endOffsets), ends],
+    [Object.keys(presentation.relations), relations],
+    [Object.keys(presentation.styles), ids],
+    [Object.keys(presentation.pages), index.diagrams],
+  ];
+  for (const [keys, owners] of maps) {
+    for (const id of keys) {
+      if (!owners.has(id)) return { code: ids.has(id) ? "wrongOwner" : "missingReference", subject: id };
+    }
+  }
+
+  for (const id of index.nodes.keys()) {
+    if (!Object.hasOwn(presentation.nodes, id)) return { code: "missingBounds", subject: id };
+  }
+}
+
+export function validateStructure(document: ProjectDocument): Result<void, StructureIssue> {
+  if (document.models.length !== 1) {
+    return { ok: false, error: { code: "invalidModelCount", subject: document.id } };
+  }
+
+  const ids = new Set<string>();
+  for (const id of ownedIds(document)) {
+    if (ids.has(id)) return { ok: false, error: { code: "duplicateId", subject: id } };
+    ids.add(id);
+  }
+
+  const [model] = document.models;
+  if (!model) return { ok: false, error: { code: "invalidModelCount", subject: document.id } };
+  const index = indexModel(model);
+  const dictionaryIssue = checkDictionary(index);
+  if (dictionaryIssue) return { ok: false, error: dictionaryIssue };
+  for (const owner of index.diagrams.values()) {
+    const issue = checkDiagram(index, owner, owner.diagram.id === model.root);
+    if (issue) return { ok: false, error: issue };
+  }
+
+  const issue = checkHierarchy(model, index) ?? checkPresentation(document.presentation, index, ids);
+  return issue ? { ok: false, error: issue } : { ok: true, value: undefined };
+}
+
+/** Workbench decoder uses the same shape and reference gate as portable imports. */
 export function decodeProjectDocument(raw: unknown): Result<ProjectDocument, EnvelopeHeaderError> {
-  const shapeResult = migrateAndParseDocumentShape(raw);
-  if (!shapeResult.ok) {
-    return shapeResult;
-  }
-
-  const structureResult = validateStructure(shapeResult.value);
-  if (!structureResult.ok) {
-    return err('invalidStructure');
-  }
-
-  return ok(structureResult.value);
+  const shape = migrateAndParseDocumentShape(raw);
+  if (!shape.ok) return shape;
+  const checked = validateStructure(shape.value);
+  return checked.ok ? { ok: true, value: shape.value } : { ok: false, error: 'invalidStructure' };
 }

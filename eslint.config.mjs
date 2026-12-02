@@ -1,3 +1,4 @@
+import layerImports from './scripts/eslint-layer-imports.mjs';
 import nextCoreWebVitals from 'eslint-config-next/core-web-vitals';
 import nextTypescript from 'eslint-config-next/typescript';
 
@@ -56,7 +57,12 @@ const eslintConfig = [
   ...nextCoreWebVitals,
   ...nextTypescript,
   {
-    ignores: ['node_modules/**', '.next/**', 'out/**', 'coverage/**', 'playwright-report/**', 'test-results/**'],
+    files: ['src/**/*.{ts,tsx}'],
+    plugins: { casemodel: { rules: { 'layer-imports': layerImports } } },
+    rules: { 'casemodel/layer-imports': 'error' },
+  },
+  {
+    ignores: ['next-env.d.ts', 'node_modules/**', '.next/**', 'out/**', 'coverage/**', 'playwright-report/**', 'test-results/**'],
   },
   {
     files: ['**/*.{ts,tsx}'],

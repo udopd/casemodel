@@ -113,9 +113,6 @@ Decode `unknown` by format and integer schema version, then the Zod shape and a 
 
 ```ts
 type Result<T, E> = { ok: true; value: T } | { ok: false; error: E }
-type Snapshot = { openId: OpenId; projectId: ProjectId; modelId: ModelId; revision: UInt }
-type Job = Snapshot & { jobId: JobId; task: "check" | "place" | "route" | "scene" | "export"; diagramId?: DiagramId }
-type JobReply<T, E> = { job: Job; result: Result<T, E> }
 type DeleteTarget = { node: NodeId } | { relation: RelationId } | { boundary: BoundaryId }
   | { vertex: VertexId } | { decomposition: DecompositionId }
 type Action =
@@ -136,14 +133,13 @@ apply(doc, edit: Edit): Result<Change | "unchanged", EditError>
 undo(base: Snapshot, issuedAt) / redo(base: Snapshot, issuedAt): Result<Change, "stale" | "empty">
 type Diagnostic = { ruleId: string; severity: "warning" | "error"; diagramId: DiagramId
   subject: EntityId; related: EntityId[]; messageKey: string; params: Record<string, string | number> }
-check(job, frozenDoc): JobReply<{ coverage: "wholeModel"; issues: Diagnostic[] }, "cancelled" | "failed">
 ```
 
 These are the closed S2 action variants. Further domain intents in architecture §5 require a typed variant from the integrator. New nodes start unpinned. Both manual moves and accepted placement use final bounds by node ID and preserve pin flags. Reconnect preserves the relation and end IDs. Decompose creates an empty child of the notation selected by the policy, then reconciles interfaces. For any action, supply one projection allocation per (decomposition, parent end) that needs fresh IDs. Supply only the IDs needed for new bindings/boundaries, reuse existing IDs, and pass empty arrays when no allocations or new records are needed. Missing, duplicate or surplus allocations fail with `invalidStructure`.
 
 The store checks the open instance and base revision before publication. Failure/no-op publishes nothing. A successful action, including cascades, advances the revision once, invalidates model checks and affected geometry/scenes, queues autosave and adds one document-only history entry. Undo/redo restores content, stamps a fresh revision and update time, then uses the same invalidation/save path. New edits clear redo. Project replacement clears both stacks. The initial history target is 100 entries with a memory guard.
 
-Every open gets a fresh `openId`, including reopening the same saved revision. The store tracks the latest job per task and scope. Accept an interactive result only when the open/project/model, revision, diagram (if scoped), input settings/measurements and latest job ID still match. Drop stale successes and failures. Edits immediately mark the model unchecked. Only a successful whole-model check at the current key with zero issues can show green. Pending/orphan bindings produce issues. Warnings, cancellation and failure cannot certify a revision. Stable subjects make unopened diagrams navigable.
+Every open gets a fresh `openId`, including reopening the same saved revision. The store tracks the latest job per task and scope. Every success, error and cancellation echoes the full input job. Compare it with the active open/project/model, revision, task, diagram scope and job ID **before** consuming the result. A retry or change to inputs (including settings, seed, measurements or font assets) gets a new job ID even at the same revision. Edits immediately mark the model unchecked. Only a successful whole-model check at the current key with zero issues can show green. Pending/orphan bindings produce issues. Stable subjects make unopened diagrams navigable. The exact scope types and whole-model signature are in [jobs.ts](../src/core/ports/jobs.ts) and [check.ts](../src/core/ports/check.ts).
 
 ### Deleting live objects
 
@@ -175,39 +171,25 @@ The application stages decode/migration, structure checks and a full diagnostic 
 
 Local autosave uses one writer and serializes saves per project. The expected revision is the last acknowledged storage revision (`null` requires absence). Compare under writer ownership, write the inactive slot, then switch the pointer. A conflicting writer gets an error. Explicit recovery checks the alternate slot with the same decoder before reactivating it under writer ownership. A save acknowledgement advances that writer's stored base even if editing continued. Only the acknowledged snapshot can show saved. A quota error preserves in-memory work and the prior committed slot. Import over an existing project ID requires an explicit conflict decision before writing. An approved replacement advances beyond the current stored revision.
 
-### Geometry, scene and exports
+### Geometry, measurements, scene and exports
 
-```ts
-type GeometryFault = { code: "unmeasured" | "noSpace" | "unroutable"; subjects: EntityId[] }
-type GeometryError = GeometryFault | { code: "cancelled"; subjects: EntityId[] }
-type RoutePaths = By<RelationId, Result<Point[], GeometryFault>>
-place(job, mode: "initial" | "auto", diagram, currentBounds, measuredSizes, pins, settings, seed) -> Promise<JobReply<By<NodeId, Rect>, GeometryError>>
-route(job, fixedBounds, endpointPairs, orderedAnchors, obstacles, waypoints, settings) -> Promise<JobReply<RoutePaths, GeometryError>>
-buildScene(job, frozenDoc, diagramId, measurements, routes: RoutePaths, symbols) -> JobReply<DrawingScene, GeometryError>
-type Color = string  // #RRGGBB
-type FontKey = "inter-regular" | "inter-semibold" | "plex-mono-regular"
-type ResolvedStyle = { fill: Color | null; stroke: Color | null; lineWidth: number; dash: number[]; textSize: number }
-type DrawingScene = { diagramId: DiagramId; revision: UInt; bounds: Rect; items: Primitive[] }
-type Primitive = { subject?: EntityId; layer: "diagram" | "frame"; style: ResolvedStyle } & (
-  | { kind: "rect"; bounds: Rect; radius: number }
-  | { kind: "path"; d: string }  // SVG path data in diagram units, including marker outlines
-  | { kind: "text"; baseline: Point; text: string; font: FontKey; bounds: Rect })
-type ExportRequest =
-  | { format: "json"; scope: { kind: "project" } }
-  | { format: "pdf"; scope: { kind: "model"; modelId: ModelId } }
-  | { format: "png" | "svg"; scope: { kind: "diagram"; diagramId: DiagramId } }
-type FileArtifact = { bytes: Uint8Array; filename: string
-  mimeType: "application/json" | "application/pdf" | "image/png" | "image/svg+xml" }
-type ExportError = { code: "geometry"; cause: GeometryFault }
-  | { code: "invalidScope" | "checkFailed" | "renderFailed" | "io" | "cancelled" }
-exportSnapshot(request: ExportRequest, frozenDoc, job) -> Promise<JobReply<FileArtifact, ExportError>>
-```
+The callable signatures and worker payloads have a single definition in the port files linked below. Requests contain plain data. A receiver may structured-clone them without serializing a renderer, callback, DOM object or cancellation signal. All measurements, positions and distances are finite, in unzoomed diagram units.
 
-Every `JobReply` echoes the **complete input job**, including cancellation and failure. Placement, routing and scene jobs carry the diagram ID and their respective task. Check the reply's job before reading or caching its result. For a completed route batch the outer success contains exactly one entry per requested relation, including individual failures. An interrupted or failed batch returns an outer error and publishes no partial routes. If route job B supersedes A in the same revision, a late success or error from A cannot overwrite B.
+**Placement.** `PlacementRequest` carries the diagram, current bounds, minimum measured box sizes (including text, padding and required port space), pinned node IDs, node/layer spacing and an unsigned integer seed. Each node to place needs a positive measured size; a missing measurement yields `unmeasured`. Every pin resolves to current bounds in this diagram. Initial placement preserves existing boxes and fills missing ones. Explicit auto-placement may move unpinned nodes. A successful proposal covers all diagram nodes, preserving pinned rectangles exactly. If fixed geometry cannot accommodate the measured minimum, return `noSpace`. A user command can apply a proposal. [Placement and routing types](../src/core/ports/geometry.ts)
 
-All geometry uses unzoomed diagram coordinates. Initial placement supplies saved bounds for new nodes. Explicit auto-layout preserves pins and applies accepted bounds through one command. Ordinary routing holds all bounds fixed. The geometry stream resolves boundaries and vertices and allocates distinct end-ID-keyed offsets before routing. If additional ports require a larger box, propose the resize in the edit or return `noSpace`. Successful routes are orthogonal polylines including anchors and respecting valid manual waypoints. Report failures by relation so the editor can still select an unroutable connection. Cache keys include geometry inputs, options and strategy version.
+**Fixed-bound routing.** Use committed node rectangles as read-only obstacles. Each directed relation requests a pair of distinct end IDs. Its `feedback` flag requests an exterior lane, including on a self-loop. Every participating end has one resolved anchor with its stable ID, domain attachment, order, point and outward side. Order competing ends on the same attachment side by (order, end ID), with distinct allocated offsets. A node anchor points away from its box, a page boundary anchor into the page. Vertex anchors may share a branch point while retaining distinct end IDs.
 
-The pure scene builder resolves labels from the frozen hierarchy and dictionary and emits primitives in paint order. Its bounds include strokes, marker outlines, frame and full text. Null paint disables fill or stroke. Line width is nonnegative, dash lengths are positive (empty means solid) and text size is positive, all in diagram units. Text starts at the left baseline and uses the fill color. Measurement, display and export resolve each font key to the same bundled Cyrillic face (Inter Regular, Inter SemiBold or IBM Plex Mono Regular). Canvas hit targets, handles and selection are UI overlays.
+The first/last orthogonal stub may cross its own node's clearance margin along the anchor direction. The node interior stays blocked. A frame or label reservation permits that crossing only for ends named in its `terminalEnds`, up to the first exit from the inflated rectangle. Other ends and the rest of the path must avoid it. Follow manual waypoints in their supplied order from source to target. An impossible waypoint or insufficient clearance yields a fault for that relation. Routing cannot resize boxes or change saved waypoints. Gaps and clearance are nonnegative, the feedback lane gap is positive, and the bend penalty is nonnegative. Use stable ID tie-breaks and the supplied seed. Cache keys include strategy/version and all geometry inputs.
+
+A completed routing reply has an entry for each requested relation ID, even when some paths fail. Each successful path starts and ends at the requested anchors and consists of axis-aligned segments. Duplicate requests, missing/extra IDs or undefined entries fail the coverage check. An interrupted batch returns one outer error (including cancellation) and publishes no paths. Compare the job first, then check coverage with `hasCompleteRouteBatch`. An old failure cannot replace newer paths.
+
+**Measurement.** A measurement belongs to its consuming placement or scene job. The caller allocates a unique unsigned `requestId` per invocation within that job, including retries. Several labels can be in flight at once. A separate measurement task would duplicate the owner's scope and lifetime. Accept a reply only while the owner is current and the matching request is outstanding. `matchesMeasurement` compares the full owner job and request ID on success and failure. For exports, look up the subjob under the active frozen export. A later interactive revision can run its own independent jobs. [Measurement types](../src/core/ports/measurement.ts)
+
+The text spec fixes the exact string, bundled face, positive text size and line height, and either a positive wrap width or `null` for explicit line breaks only. V1 uses left alignment, zero letter spacing and the face's default kerning. Preserve explicit line breaks and empty lines. Metrics provide the logical width (maximum line advance), total line-box height, and actual displayed lines with their advances, left baselines and ink rectangles relative to the block origin. Whitespace may have advance and no ink. Use logical metrics for placement and ink extents for painted bounds. The three font keys identify Inter Regular, Inter SemiBold and IBM Plex Mono Regular with Cyrillic coverage. Measure and render with the same local face/asset version. Failure to load the requested face returns `fontUnavailable`; other measurement errors return `failed`. Cancellation returns `cancelled`. None provide fallback metrics. Only complete successes are reusable by full text spec and font asset version.
+
+**Scene.** `SceneRequest.job.diagramId` selects the diagram inside the frozen document. Supply the checked route batch for that diagram and one measured block per distinct text spec the scene uses. Missing metrics yield `unmeasured`. Node outlines are data-only paths fitted from their view boxes to node bounds. The builder adds notation fields and junction decorations from the domain record. Relation markers are keyed by relation kind, point along +x with the tip at the origin, and rotate with the terminal segment. A null marker omits the arrowhead. Symbol paths carry SVG path data and a paint mode. All consumers use the same symbol and font assets. [Scene types](../src/core/ports/scene.ts)
+
+The pure builder emits primitives in paint order. Bounds include strokes, marker outlines, the frame and full text. Null paint disables fill or stroke. Line width is nonnegative. Dash lengths are positive (empty means solid). A text primitive starts at its left baseline and uses its fill color. Hit targets, handles and selection are canvas overlays. The [export port](../src/core/ports/export.ts) couples each format to its scope.
 
 For a diagram request, `job.diagramId` must equal the requested diagram in the frozen model. JSON and PDF omit that job field. The project must match `job.projectId`, and a PDF's requested model must match `job.modelId`. A missing target or mismatched scope yields `invalidScope`. JSON serializes the full document, including semantic drafts. PNG/SVG use one complete diagram scene. PDF consumes scenes in hierarchy order and a whole-model check of the same snapshot. `checkFailed` means the check could not finish. Reported issues belong in its appendix.
 
@@ -224,7 +206,15 @@ JSON and SVG bytes use UTF-8. Missing measurements and failed routes preserve th
 
 ## 3. Ownership and integration
 
-Directory entries include descendants. Each stream owns `tests/unit/<stream>/` and `tests/fixtures/<stream>/` under its name in the first column. The integrator owns the shared schemas in `src/core/schema/` and all public port types in `src/core/ports/`, including geometry and scene I/O. Streams implement those interfaces and route contract changes through the integrator.
+### Workbench integration status
+
+The PR #1 integration preserves the portable S2 contracts in `jobs.ts`, `check.ts`, `editing.ts`, `geometry.ts`, `measurement.ts`, `scene.ts` and `export.ts`. These remain the target interfaces for new feature work. The existing workbench drivers are explicitly named `Workbench*` in `workbench-geometry.ts` and `workbench-export.ts`; the compatibility barrel currently exports those drivers. They are not implementations of the portable request/reply interfaces. The existing runtime measurement and scene types also remain internal to that workbench path. Do not use them as a second public contract for new streams.
+
+Both import entry points now share the canonical v1 document schemas and structural validator. The former `process/document.ts` schema is a compatibility facade, not an independent persisted format. Optional KIT `template` (`ru` or `kit-en`) preserves existing workbench files; older v1 files without it remain valid. Zero-width strokes, opaque IDs and notation-invalid drafts remain portable. No schema-version bump is needed for this optional field.
+
+Before claiming geometry/export acceptance, adapt the existing drivers to the portable contracts and test measured sizes, pinned bounds, full job identity, route-batch coverage, text/symbol inputs and export scope. Passing the foundation gate does not establish those feature acceptance criteria. The integrator owns this bridge and the shared composition files `src/application/workbench.ts`, `src/components/workbench/WorkbenchShell.tsx`, `src/core/engine/dispatch.ts`, and `src/adapters/runtime/`; changes there must be coordinated instead of assigned to concurrent streams. The editor stream retains the remaining workbench components. Existing helpers directly under `src/core/engine/` stay with the integrator until extracted into the stream-owned command/notation directories. The geometry stream owns the existing `src/workers/layout-client.ts` and `src/workers/layout.worker.ts` as well as its reserved layout subdirectory.
+
+Directory entries include descendants. Each stream owns `tests/unit/<stream>/` and `tests/fixtures/<stream>/` under its name in the first column. The integrator also owns `scripts/`, `tests/unit/shared/`, `tests/unit/contracts/` and `tests/fixtures/contracts/`, which verify shared infrastructure and contracts. The integrator owns the shared schemas in `src/core/schema/` and all public port types in `src/core/ports/`, including geometry and scene I/O. Streams implement those interfaces and route contract changes through the integrator.
 
 | Stream | Exclusive paths and outcome | Contract and integration dependency | Acceptance |
 | --- | --- | --- | --- |

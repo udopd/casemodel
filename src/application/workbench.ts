@@ -1,3 +1,4 @@
+import { encodeUtf8, decodeUtf8 } from '@/core/generators/utf8';
 import {
   apply,
   createFreshProjectDocument,
@@ -9,9 +10,9 @@ import { buildDrawingScene, sceneToPortableSvg } from '@/core/generators/scene';
 import type {
   CheckModelError,
   ClockPort,
-  ExportPort,
+  WorkbenchExportPort,
   IdGeneratorPort,
-  PlacementPort,
+  WorkbenchPlacementPort,
   RepositoryPort,
   TextMeasurementPort,
   WholeModelCheckValue,
@@ -313,12 +314,12 @@ export function computeAllDiagramRoutes(
 }
 
 /**
- * Computes deterministic auto-layout action using injected PlacementPort + TextMeasurementPort.
+ * Computes deterministic auto-layout action using injected WorkbenchPlacementPort + TextMeasurementPort.
  */
 export async function buildAutoLayoutActionForDiagram(
   doc: ProjectDocument,
   diagramId: DiagramId,
-  placement: PlacementPort,
+  placement: WorkbenchPlacementPort,
   textMeasurer: TextMeasurementPort,
   openIdRaw: string,
   ids: IdGeneratorPort,
@@ -404,7 +405,7 @@ export function openImportedBytes(
 
   let text: string;
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(boundedBytes);
+    text = decodeUtf8(boundedBytes);
   } catch {
     return err('invalidJson');
   }
@@ -424,7 +425,7 @@ export function openImportedBytes(
  */
 export function exportProjectJsonArtifact(doc: ProjectDocument): FileArtifact {
   const serialized = `${JSON.stringify(doc, null, 2)}\n`;
-  const bytes = new TextEncoder().encode(serialized);
+  const bytes = encodeUtf8(serialized);
   const safeBase = sanitizeFilename(doc.meta.title) || 'casemodel-project';
   return {
     bytes,
@@ -477,7 +478,7 @@ export function exportDiagramSvgArtifact(
   const svg = sceneToPortableSvg(sceneReply.result.value);
   const safeBase = sanitizeFilename(diagram.title) || 'diagram';
   return ok({
-    bytes: new TextEncoder().encode(svg),
+    bytes: encodeUtf8(svg),
     filename: `${safeBase}.svg`,
     mimeType: 'image/svg+xml',
     revision: doc.revision,
@@ -485,10 +486,10 @@ export function exportDiagramSvgArtifact(
 }
 
 /**
- * Executes an ExportRequest on a frozen document snapshot through an injected ExportPort.
+ * Executes an ExportRequest on a frozen document snapshot through an injected WorkbenchExportPort.
  */
 export async function exportSnapshotWithPort(
-  exporter: ExportPort,
+  exporter: WorkbenchExportPort,
   request: ExportRequest,
   frozenDoc: ProjectDocument,
   openIdRaw: string,

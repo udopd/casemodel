@@ -22,7 +22,7 @@ export default defineConfig({
   webServer: {
     command: 'node scripts/serve-static.mjs',
     url: `${BASE_URL}/editor/`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 30_000,
   },
 });
