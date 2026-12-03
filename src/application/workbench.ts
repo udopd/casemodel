@@ -202,6 +202,32 @@ export function allocateProjectionsForAction(
     return out;
   }
 
+  if (action.kind === 'replaceDecomposition') {
+    if (action.policy === 'scenario') return [];
+    const oldDec = model.decompositions.find((d) => d.id === action.decomposition);
+    if (!oldDec) return [];
+    const parentDiagram = model.diagrams.find((d) =>
+      d.nodes.some((n) => n.id === oldDec.parentNode),
+    );
+    if (!parentDiagram) return [];
+
+    const out: ProjectionIds[] = [];
+    for (const rel of parentDiagram.relations) {
+      for (const end of [rel.from, rel.to]) {
+        if ('node' in end.at && end.at.node === oldDec.parentNode && !end.tunnelBelow) {
+          out.push({
+            decomposition: action.newDecomposition,
+            parentEnd: end.id,
+            binding: bindingIdSchema.parse(ids.nextId('bndg')),
+            boundary:
+              action.policy === 'icom' ? boundaryIdSchema.parse(ids.nextId('bnd')) : undefined,
+          });
+        }
+      }
+    }
+    return out;
+  }
+
   return [];
 }
 
@@ -266,6 +292,84 @@ export function runModelValidationCheck(
 }
 
 /**
+ * Computes orthogonal routes for a single diagram using its page geometry and endOffsets.
+ */
+export function computeDiagramRoutes(
+  doc: ProjectDocument,
+  diagramId: DiagramId,
+  openIdRaw: string,
+  ids: IdGeneratorPort,
+): RoutePaths {
+  const model = doc.models[0];
+  const diagram = model?.diagrams.find((d) => d.id === diagramId);
+  if (!model || !diagram) return {};
+
+  const manualWaypoints: Record<string, readonly { readonly x: number; readonly y: number }[]> = {};
+  for (const rel of diagram.relations) {
+    const rp = doc.presentation.relations[rel.id];
+    if (rp && rp.waypoints.length > 0) {
+      manualWaypoints[rel.id] = rp.waypoints;
+    }
+  }
+
+  const page = doc.presentation.pages[diagram.id];
+  const reply = routeDiagramOrthogonal(
+    {
+      openId: openIdSchema.parse(openIdRaw),
+      projectId: doc.id,
+      modelId: model.id,
+      revision: doc.revision,
+      jobId: jobIdSchema.parse(ids.nextId('job')),
+      task: 'route',
+      diagramId: diagram.id,
+    },
+    diagram,
+    doc.presentation.nodes
+      ? Object.fromEntries(
+          Object.entries(doc.presentation.nodes).map(([k, v]) => [k, v?.bounds]),
+        )
+      : {},
+    doc.presentation.anchors,
+    manualWaypoints,
+    DEFAULT_LAYOUT_SETTINGS.obstacleMargin,
+    page?.bounds,
+    page?.showFrame,
+    doc.presentation.endOffsets,
+  );
+  return reply.result.ok ? reply.result.value : {};
+}
+
+/**
+ * Incrementally computes orthogonal routes only for the specified diagram IDs,
+ * preserving existing routes for unaffected diagrams and pruning deleted ones.
+ */
+export function computeRoutesForDiagrams(
+  doc: ProjectDocument,
+  diagramIds: readonly DiagramId[],
+  openIdRaw: string,
+  ids: IdGeneratorPort,
+  existingRoutes: Record<string, RoutePaths> = {},
+): Record<string, RoutePaths> {
+  const model = doc.models[0];
+  if (!model) return {};
+
+  const validIds = new Set(model.diagrams.map((d) => d.id));
+  const out: Record<string, RoutePaths> = {};
+  for (const [key, routes] of Object.entries(existingRoutes)) {
+    if (validIds.has(key as DiagramId)) {
+      out[key] = routes;
+    }
+  }
+
+  const targets = new Set(diagramIds);
+  for (const diagramId of targets) {
+    if (!validIds.has(diagramId)) continue;
+    out[diagramId] = computeDiagramRoutes(doc, diagramId, openIdRaw, ids);
+  }
+  return out;
+}
+
+/**
  * Computes orthogonal routes for every diagram in the document.
  */
 export function computeAllDiagramRoutes(
@@ -275,41 +379,12 @@ export function computeAllDiagramRoutes(
 ): Record<string, RoutePaths> {
   const model = doc.models[0];
   if (!model) return {};
-
-  const out: Record<string, RoutePaths> = {};
-  for (const diagram of model.diagrams) {
-    const manualWaypoints: Record<string, readonly { readonly x: number; readonly y: number }[]> = {};
-    for (const rel of diagram.relations) {
-      const rp = doc.presentation.relations[rel.id];
-      if (rp && rp.waypoints.length > 0) {
-        manualWaypoints[rel.id] = rp.waypoints;
-      }
-    }
-
-    const reply = routeDiagramOrthogonal(
-      {
-        openId: openIdSchema.parse(openIdRaw),
-        projectId: doc.id,
-        modelId: model.id,
-        revision: doc.revision,
-        jobId: jobIdSchema.parse(ids.nextId('job')),
-        task: 'route',
-        diagramId: diagram.id,
-      },
-      diagram,
-      doc.presentation.nodes
-        ? Object.fromEntries(
-            Object.entries(doc.presentation.nodes).map(([k, v]) => [k, v?.bounds]),
-          )
-        : {},
-      doc.presentation.anchors,
-      manualWaypoints,
-    );
-    if (reply.result.ok) {
-      out[diagram.id] = reply.result.value;
-    }
-  }
-  return out;
+  return computeRoutesForDiagrams(
+    doc,
+    model.diagrams.map((d) => d.id),
+    openIdRaw,
+    ids,
+  );
 }
 
 /**
@@ -448,8 +523,7 @@ export function exportDiagramSvgArtifact(
     return err({ code: 'invalidScope' });
   }
 
-  const routesMap = computeAllDiagramRoutes(doc, openIdRaw, ids);
-  const routes = routesMap[diagramId] ?? {};
+  const routes = computeDiagramRoutes(doc, diagramId, openIdRaw, ids);
   const sceneReply = buildDrawingScene(
     {
       openId: openIdSchema.parse(openIdRaw),

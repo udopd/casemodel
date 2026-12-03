@@ -2,7 +2,7 @@ import { toPng } from 'html-to-image';
 import { jsPDF } from 'jspdf';
 import { buildPdfReportPlan } from '@/core/generators/report-plan';
 import { buildDrawingScene, sceneToPortableSvg } from '@/core/generators/scene';
-import { routeDiagramOrthogonal } from '@/core/layout/bounds';
+import { DEFAULT_LAYOUT_SETTINGS, routeDiagramOrthogonal } from '@/core/layout/bounds';
 import type { ExportPort } from '@/core/ports';
 import {
   deriveDisplayCodes,
@@ -32,6 +32,7 @@ export interface BrowserExportOptions {
   readonly signal?: AbortSignal;
   readonly onProgress?: (progress: ExportProgressUpdate) => void;
   readonly loadPdfFontBytes?: (publicPath: string) => Promise<Uint8Array>;
+  readonly formatDiagnostic?: (diagnostic: Diagnostic) => string;
 }
 
 const PDF_FONT_PATHS = {
@@ -281,49 +282,20 @@ function drawSceneOnPdfPage(doc: jsPDF, scene: DrawingScene, pageW: number, page
     }
   }
   doc.setLineDashPattern([], 0);
+  if (scale < 0.55) {
+    applyPdfFont(doc, 'inter-regular');
+    doc.setFontSize(8);
+    doc.setTextColor(180, 83, 9);
+    doc.text(
+      `Масштаб уменьшен (${Math.round(scale * 100)}%) — для высокой читаемости экспортируйте диаграмму в SVG.`,
+      margin,
+      pageH - 7,
+    );
+  }
 }
 
-function formatDiagnosticSummaryRu(d: Diagnostic): string {
-  switch (d.messageKey) {
-    case 'idef0.root.context-box-count':
-      return `На A-0 должен быть 1 блок (сейчас ${String(d.params.count ?? 0)}).`;
-    case 'idef0.diagram.box-count-range':
-      return `Рекомендуется 3–6 блоков IDEF0 (сейчас ${String(d.params.count ?? 0)}).`;
-    case 'idef0.segment.invalid-source-side':
-      return 'Выход стрелки IDEF0 выполнен не с правой грани.';
-    case 'idef0.segment.invalid-target-side':
-      return 'Вход стрелки IDEF0 направлен в правую грань (Выход).';
-    case 'idef0.vertex.incomplete':
-      return 'Точка ветвления/слияния IDEF0 имеет неполное число подключённых сегментов.';
-    case 'idef0.boundary.missing-parent-counterpart':
-      return 'Граничная стрелка не связана с родителем и не отмечена как туннель.';
-    case 'dfd.flow.external-to-external':
-      return 'Поток DFD соединяет внешние сущности напрямую.';
-    case 'dfd.flow.external-store':
-      return 'Поток DFD соединяет внешнюю сущность и хранилище напрямую.';
-    case 'dfd.flow.store-to-store':
-      return 'Поток DFD соединяет два хранилища напрямую.';
-    case 'dfd.process.black-hole':
-      return 'Процесс DFD не имеет исходящих потоков.';
-    case 'dfd.process.miracle':
-      return 'Процесс DFD не имеет входящих потоков.';
-    case 'dfd.store.unbalanced-io':
-      return 'Хранилище используется только на чтение или запись.';
-    case 'dfd.balance.parent-mismatch':
-      return 'Граничная связь DFD не сбалансирована с родительской диаграммой.';
-    case 'idef3.uow.direct-branch':
-      return 'Прямое ветвление/слияние на UOW запрещено — используйте перекрёсток.';
-    case 'idef3.junction.incomplete':
-      return 'Перекрёсток IDEF3 имеет неполный состав входов/выходов.';
-    case 'idef3.referent.unresolved':
-      return 'Референт ссылается на отсутствующий объект.';
-    case 'model.binding.orphan':
-      return 'Потеряна связь с родительской границей (orphan).';
-    case 'model.binding.pending':
-      return 'Связь декомпозиции ожидает сопоставления (pending).';
-    default:
-      return d.ruleId;
-  }
+function defaultFormatDiagnostic(d: Diagnostic): string {
+  return `${d.ruleId}: ${d.messageKey}`;
 }
 
 function buildRoutesAndSceneForDiagram(
@@ -341,6 +313,7 @@ function buildRoutesAndSceneForDiagram(
   const manualWaypoints = Object.fromEntries(
     Object.entries(frozenDoc.presentation.relations).map(([k, v]) => [k, v?.waypoints ?? []]),
   );
+  const page = frozenDoc.presentation.pages[diagramId];
 
   const routeReply = routeDiagramOrthogonal(
     job,
@@ -348,6 +321,10 @@ function buildRoutesAndSceneForDiagram(
     nodeBounds,
     frozenDoc.presentation.anchors,
     manualWaypoints,
+    DEFAULT_LAYOUT_SETTINGS.obstacleMargin,
+    page?.bounds,
+    page?.showFrame,
+    frozenDoc.presentation.endOffsets,
   );
   if (!routeReply.result.ok) return null;
 
@@ -739,7 +716,10 @@ export class BrowserExportAdapter implements ExportPort {
         drawDiagHeader();
 
         for (const d of plan.diagnostics) {
-          const msgLines = doc.splitTextToSize(formatDiagnosticSummaryRu(d), pageW - 365) as string[];
+          const formatted = this.options.formatDiagnostic
+            ? this.options.formatDiagnostic(d)
+            : defaultFormatDiagnostic(d);
+          const msgLines = doc.splitTextToSize(formatted, pageW - 365) as string[];
           const rowH = Math.max(1, msgLines.length) * 13 + 8;
           if (y + rowH > pageH - 36) {
             doc.addPage('a4', 'landscape');

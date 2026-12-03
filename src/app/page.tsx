@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, Layers, ShieldCheck } from 'lucide-react';
 import { WORKBENCH_COPY_RU } from '@/i18n/ru';
+import { RecentProjectsCard } from './RecentProjectsCard';
 
 export default function HomePage() {
   const { landing, appName } = WORKBENCH_COPY_RU;
@@ -26,6 +27,8 @@ export default function HomePage() {
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
+
+        <RecentProjectsCard />
 
         <section
           aria-labelledby="principles-heading"

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { BrowserExportAdapter } from '@/adapters/export/browser-exporter';
 import { downloadFileArtifact } from '@/adapters/files/browser-download';
 import { ElkPlacementAdapter } from '@/adapters/layout/elk-placement';
@@ -13,6 +13,8 @@ import {
 } from '@/adapters/persistence/local-storage-repository';
 import { browserClockPort, browserIdGeneratorPort } from '@/adapters/runtime/browser-ports';
 import { WorkbenchShell } from '@/components/workbench/WorkbenchShell';
+import { formatDiagnosticMessageRu } from '@/i18n/ru';
+import { LayoutWorkerClient } from '@/workers/layout-client';
 import {
   bindingIdSchema,
   boundaryIdSchema,
@@ -211,6 +213,9 @@ export function EditorEntry() {
   const repository = useMemo(() => new LocalStorageProjectRepository(undefined, writerId), [writerId]);
   const placementPort = useMemo(() => new ElkPlacementAdapter(), []);
   const textMeasurementPort = useMemo(() => new DomTextMeasurementAdapter(), []);
+  const computePort = useMemo(() => new LayoutWorkerClient(), []);
+  useEffect(() => () => computePort.dispose(), [computePort]);
+
   const acquireTabLock = useCallback(
     (projectId: ProjectId, onReadOnlyChange: (readOnly: boolean) => void) =>
       new TabWriterLock(projectId, writerId, onReadOnlyChange),
@@ -225,7 +230,10 @@ export function EditorEntry() {
       fileImporter={browserFileImportPort}
       placementPort={placementPort}
       textMeasurementPort={textMeasurementPort}
-      createExporter={(options) => new BrowserExportAdapter(options)}
+      computePort={computePort}
+      createExporter={(options) =>
+        new BrowserExportAdapter({ ...options, formatDiagnostic: formatDiagnosticMessageRu })
+      }
       acquireTabLock={acquireTabLock}
       activeProjectPointer={browserActiveProjectSession}
       onDownloadArtifact={downloadFileArtifact}

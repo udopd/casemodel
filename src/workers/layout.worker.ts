@@ -6,6 +6,7 @@ import type {
   BoundaryId,
   By,
   Diagram,
+  EndId,
   GeometryError,
   Job,
   JobReply,
@@ -29,6 +30,9 @@ export type LayoutWorkerRequest =
       readonly fixedBounds: By<NodeId, Rect>;
       readonly anchors: By<BoundaryId | VertexId, Point>;
       readonly manualWaypoints: By<RelationId, readonly Point[]>;
+      readonly pageBounds?: Rect;
+      readonly showFrame?: boolean;
+      readonly endOffsets?: By<EndId, number>;
     }
   | {
       readonly type: 'autoLayout';
@@ -82,6 +86,10 @@ export async function executeLayoutWorkerRequest(
         req.fixedBounds,
         req.anchors,
         req.manualWaypoints,
+        DEFAULT_LAYOUT_SETTINGS.obstacleMargin,
+        req.pageBounds,
+        req.showFrame,
+        req.endOffsets,
       ),
     };
   }
@@ -117,7 +125,15 @@ export async function executeLayoutWorkerRequest(
     req.currentAnchors,
     req.pageBounds,
   );
-  const routesReply = routeDiagramOrthogonal(req.job, req.diagram, nextBounds, nextAnchors, {});
+  const routesReply = routeDiagramOrthogonal(
+    req.job,
+    req.diagram,
+    nextBounds,
+    nextAnchors,
+    {},
+    DEFAULT_LAYOUT_SETTINGS.obstacleMargin,
+    req.pageBounds,
+  );
   if (!routesReply.result.ok) {
     return {
       type: 'autoLayout_reply',

@@ -1,3 +1,4 @@
+import { KIT_FOOTER_HEIGHT, KIT_HEADER_HEIGHT } from './kit-frame';
 import type { LayoutSettings } from '@/core/ports';
 import {
   err,
@@ -123,63 +124,18 @@ export function computeMinSizeForPorts(
 /**
  * Computes ordered attachment coordinates along each node side with corner reserve separation.
  */
-export function allocateDiagramEndPoints(
-  diagram: Diagram,
-  nodeBounds: By<NodeId, Rect>,
-  anchors: By<BoundaryId | VertexId, Point>,
-): Map<EndId, Point> {
-  const points = new Map<EndId, Point>();
-
-  const endsByNodeSide = new Map<string, End[]>();
-  for (const rel of diagram.relations) {
-    for (const end of [rel.from, rel.to]) {
-      if ('node' in end.at) {
-        const key = `${end.at.node}::${end.at.side}`;
-        const list = endsByNodeSide.get(key) ?? [];
-        list.push(end);
-        endsByNodeSide.set(key, list);
-      } else if ('boundary' in end.at) {
-        const anchor = anchors[end.at.boundary];
-        if (anchor) points.set(end.id, anchor);
-      } else {
-        const anchor = anchors[end.at.vertex];
-        if (anchor) points.set(end.id, anchor);
-      }
-    }
-  }
-
-  for (const [key, ends] of endsByNodeSide.entries()) {
-    const sepIdx = key.indexOf('::');
-    const nodeId = key.slice(0, sepIdx) as NodeId;
-    const side = key.slice(sepIdx + 2) as Side;
-    const rect = nodeBounds[nodeId];
-    if (!rect) continue;
-
-    const sorted = [...ends].sort((a, b) =>
-      a.order !== b.order ? a.order - b.order : a.id.localeCompare(b.id),
-    );
-    const total = sorted.length;
-    sorted.forEach((end, index) => {
-      const sideLen = side === 'left' || side === 'right' ? rect.height : rect.width;
-      const usableReserve = Math.min(CORNER_RESERVE, Math.max(4, sideLen * 0.14));
-      const minFraction = usableReserve / Math.max(1, sideLen);
-      const rawFraction = (index + 1) / (total + 1);
-      const fraction = minFraction + rawFraction * (1 - 2 * minFraction);
-      points.set(end.id, pointOnSide(rect, side, fraction));
-    });
-  }
-
-  return points;
+interface SideEndPlacement {
+  readonly nodeId: NodeId;
+  readonly side: Side;
+  readonly fraction: number;
 }
 
-/**
- * Computes normalized (0..1) handle positions per node and side so React Flow handles align with router ports.
- */
-export function computeSideHandleFractions(
+function computeNodeSideFractions(
   diagram: Diagram,
   nodeBounds: By<NodeId, Rect>,
-): Map<EndId, number> {
-  const fractions = new Map<EndId, number>();
+  endOffsets?: By<EndId, number>,
+): Map<EndId, SideEndPlacement> {
+  const placements = new Map<EndId, SideEndPlacement>();
   const endsByNodeSide = new Map<string, End[]>();
 
   for (const rel of diagram.relations) {
@@ -199,18 +155,74 @@ export function computeSideHandleFractions(
     const rect = nodeBounds[nodeId];
     const sideLen = rect ? (side === 'left' || side === 'right' ? rect.height : rect.width) : 100;
     const usableReserve = Math.min(CORNER_RESERVE, Math.max(4, sideLen * 0.14));
-    const minFraction = usableReserve / Math.max(1, sideLen);
+    const minFraction = Math.min(0.45, usableReserve / Math.max(1, sideLen));
 
     const sorted = [...ends].sort((a, b) =>
       a.order !== b.order ? a.order - b.order : a.id.localeCompare(b.id),
     );
     const total = sorted.length;
     sorted.forEach((end, index) => {
+      const override = endOffsets?.[end.id];
       const raw = (index + 1) / (total + 1);
-      fractions.set(end.id, minFraction + raw * (1 - 2 * minFraction));
+      const baseFraction = minFraction + raw * (1 - 2 * minFraction);
+      const fraction =
+        typeof override === 'number' && Number.isFinite(override)
+          ? Math.min(1 - minFraction, Math.max(minFraction, override))
+          : baseFraction;
+      placements.set(end.id, { nodeId, side, fraction });
     });
   }
 
+  return placements;
+}
+
+/**
+ * Allocates ordered endpoint positions along node sides with safe corner reserves,
+ * and maps boundary/vertex anchors directly.
+ */
+export function allocateDiagramEndPoints(
+  diagram: Diagram,
+  nodeBounds: By<NodeId, Rect>,
+  anchors: By<BoundaryId | VertexId, Point>,
+  endOffsets?: By<EndId, number>,
+): Map<EndId, Point> {
+  const points = new Map<EndId, Point>();
+
+  for (const rel of diagram.relations) {
+    for (const end of [rel.from, rel.to]) {
+      if ('boundary' in end.at) {
+        const anchor = anchors[end.at.boundary];
+        if (anchor) points.set(end.id, anchor);
+      } else if ('vertex' in end.at) {
+        const anchor = anchors[end.at.vertex];
+        if (anchor) points.set(end.id, anchor);
+      }
+    }
+  }
+
+  const sideFractions = computeNodeSideFractions(diagram, nodeBounds, endOffsets);
+  for (const [endId, placement] of sideFractions.entries()) {
+    const rect = nodeBounds[placement.nodeId];
+    if (!rect) continue;
+    points.set(endId, pointOnSide(rect, placement.side, placement.fraction));
+  }
+
+  return points;
+}
+
+/**
+ * Computes normalized (0..1) handle positions per node and side so React Flow handles align with router ports.
+ */
+export function computeSideHandleFractions(
+  diagram: Diagram,
+  nodeBounds: By<NodeId, Rect>,
+  endOffsets?: By<EndId, number>,
+): Map<EndId, number> {
+  const fractions = new Map<EndId, number>();
+  const sideFractions = computeNodeSideFractions(diagram, nodeBounds, endOffsets);
+  for (const [endId, placement] of sideFractions.entries()) {
+    fractions.set(endId, placement.fraction);
+  }
   return fractions;
 }
 
@@ -518,11 +530,22 @@ export function routeDiagramOrthogonal(
   anchors: By<BoundaryId | VertexId, Point>,
   manualWaypoints: By<RelationId, readonly Point[]>,
   clearance = DEFAULT_LAYOUT_SETTINGS.obstacleMargin,
+  pageBounds?: Rect,
+  showFrame?: boolean,
+  endOffsets?: By<EndId, number>,
 ): JobReply<RoutePaths, GeometryError> {
-  const endPoints = allocateDiagramEndPoints(diagram, nodeBounds, anchors);
-  const obstacles = Object.values(nodeBounds).filter((r): r is Rect => Boolean(r));
+  const endPoints = allocateDiagramEndPoints(diagram, nodeBounds, anchors, endOffsets);
+  const obstacles = diagram.nodes
+    .map((node) => nodeBounds[node.id])
+    .filter((r): r is Rect => Boolean(r));
   const routes: RoutePaths = {};
   const usedSegments: SegmentInterval[] = [];
+
+  const hasKitFrame = Boolean(pageBounds && showFrame !== false);
+  const frameWorkTop = pageBounds ? pageBounds.y + KIT_HEADER_HEIGHT + 8 : -Infinity;
+  const frameWorkBottom = pageBounds
+    ? pageBounds.y + pageBounds.height - KIT_FOOTER_HEIGHT - 12
+    : Infinity;
 
   let maxBottom = 540;
   let minTop = 100;
@@ -603,16 +626,24 @@ export function routeDiagramOrthogonal(
       }
     }
 
-    // 4. Exterior lane deterministic guarantee (under or above diagram corridor)
+    // 4. Exterior lane deterministic guarantee (under or above diagram corridor, clamped inside KIT frame)
+    const laneStep = (relIndex % 3) * 6;
+    const bottomLaneY = hasKitFrame
+      ? Math.min(frameWorkBottom - laneStep, maxBottom + laneOffset)
+      : maxBottom + laneOffset;
+    const topLaneY = hasKitFrame
+      ? Math.max(frameWorkTop + laneStep, minTop - 16 - laneOffset)
+      : minTop - 16 - laneOffset;
+
     const exteriorBottom = simplifyOrthogonal([
       fromPt,
       pStart,
-      { x: pStart.x, y: maxBottom + laneOffset },
-      { x: pEnd.x, y: maxBottom + laneOffset },
+      { x: pStart.x, y: bottomLaneY },
+      { x: pEnd.x, y: bottomLaneY },
       pEnd,
       toPt,
     ]);
-    if (polylineAvoidsObstacles(exteriorBottom.slice(1, -1), obstacles)) {
+    if (isPolylineOrthogonalAndClear(exteriorBottom, obstacles, allowedStubRects)) {
       routes[rel.id] = ok(exteriorBottom);
       recordUsedSegments(exteriorBottom, usedSegments);
       return;
@@ -621,13 +652,18 @@ export function routeDiagramOrthogonal(
     const exteriorTop = simplifyOrthogonal([
       fromPt,
       pStart,
-      { x: pStart.x, y: minTop - 16 - laneOffset },
-      { x: pEnd.x, y: minTop - 16 - laneOffset },
+      { x: pStart.x, y: topLaneY },
+      { x: pEnd.x, y: topLaneY },
       pEnd,
       toPt,
     ]);
-    routes[rel.id] = ok(exteriorTop);
-    recordUsedSegments(exteriorTop, usedSegments);
+    if (isPolylineOrthogonalAndClear(exteriorTop, obstacles, allowedStubRects)) {
+      routes[rel.id] = ok(exteriorTop);
+      recordUsedSegments(exteriorTop, usedSegments);
+      return;
+    }
+
+    routes[rel.id] = err<GeometryFault>({ code: 'unroutable', subjects: [rel.id] });
   });
 
   return { job, result: ok(routes) };
@@ -668,19 +704,28 @@ function recordUsedSegments(pts: readonly Point[], out: SegmentInterval[]): void
 }
 
 /**
- * Picks a clear segment midpoint for edge labels, avoiding obstacle intersections.
+ * Picks a clear segment midpoint for edge labels, avoiding obstacle intersections and previously placed labels.
  */
 export function findBestLabelPosition(
   pts: readonly Point[],
   obstacles: readonly Rect[],
-): { readonly anchor: Point; readonly segPoint: Point } {
+  placedLabelBoxes: readonly Rect[] = [],
+): { readonly anchor: Point; readonly segPoint: Point; readonly bounds: Rect } {
   if (pts.length < 2) {
     const p = pts[0] ?? { x: 0, y: 0 };
-    return { anchor: p, segPoint: p };
+    return {
+      anchor: p,
+      segPoint: p,
+      bounds: { x: p.x - 48, y: p.y - 12, width: 96, height: 18 },
+    };
   }
 
-  let bestSegIdx = Math.floor(pts.length / 2) - 1;
   let bestScore = -Infinity;
+  let bestAnchor: Point = { x: Math.round(pts[0]!.x), y: Math.round(pts[0]!.y) };
+  let bestSegPoint: Point = bestAnchor;
+  let bestBox: Rect = { x: bestAnchor.x - 48, y: bestAnchor.y - 12, width: 96, height: 18 };
+
+  const shifts = [0, -18, 18, -32, 32] as const;
 
   for (let i = 0; i < pts.length - 1; i += 1) {
     const a = pts[i]!;
@@ -688,21 +733,43 @@ export function findBestLabelPosition(
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     const isHoriz = Math.abs(a.y - b.y) < 0.5;
     const mid = { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) };
-    const approxLabelBox: Rect = { x: mid.x - 48, y: mid.y - 24, width: 96, height: 18 };
-    const hitsObstacle = obstacles.some((obs) => rectsOverlap(approxLabelBox, obs, 6));
-    const score = len + (isHoriz ? 44 : 0) - (hitsObstacle ? 240 : 0);
-    if (score > bestScore) {
-      bestScore = score;
-      bestSegIdx = i;
+    const baseAnchor = isHoriz
+      ? { x: mid.x, y: mid.y - 12 }
+      : { x: mid.x + 12, y: mid.y - 4 };
+
+    for (const shift of shifts) {
+      const candidateAnchor = isHoriz
+        ? { x: baseAnchor.x, y: baseAnchor.y + shift }
+        : { x: baseAnchor.x + shift, y: baseAnchor.y };
+      const approxLabelBox: Rect = {
+        x: candidateAnchor.x - 48,
+        y: candidateAnchor.y - 12,
+        width: 96,
+        height: 18,
+      };
+      const obstacleHits = obstacles.filter((obs) => rectsOverlap(approxLabelBox, obs, 6)).length;
+      const labelHits = placedLabelBoxes.filter((box) =>
+        rectsOverlap(approxLabelBox, box, 4),
+      ).length;
+      const score =
+        len +
+        (isHoriz ? 44 : 0) -
+        obstacleHits * 240 -
+        labelHits * 200 -
+        Math.abs(shift) * 0.5;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestAnchor = candidateAnchor;
+        bestSegPoint = mid;
+        bestBox = approxLabelBox;
+      }
     }
   }
 
-  const a = pts[Math.max(0, bestSegIdx)]!;
-  const b = pts[Math.min(pts.length - 1, Math.max(0, bestSegIdx) + 1)]!;
-  const segPoint = { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) };
-  const isHoriz = Math.abs(a.y - b.y) < 0.5;
   return {
-    segPoint,
-    anchor: isHoriz ? { x: segPoint.x, y: segPoint.y - 12 } : { x: segPoint.x + 12, y: segPoint.y - 4 },
+    segPoint: bestSegPoint,
+    anchor: bestAnchor,
+    bounds: bestBox,
   };
 }

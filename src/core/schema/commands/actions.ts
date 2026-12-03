@@ -119,12 +119,37 @@ export const actionSchema = z.discriminatedUnion('kind', [
     child: diagramIdSchema,
     title: z.string(),
     policy: decompositionPolicySchema,
+    initialNodes: z
+      .array(
+        z.object({
+          node: nodeSchema,
+          bounds: rectSchema,
+        }),
+      )
+      .optional(),
+  }),
+  z.object({
+    kind: z.literal('pasteNodes'),
+    diagram: diagramIdSchema,
+    nodes: z
+      .array(
+        z.object({
+          node: nodeSchema,
+          bounds: rectSchema,
+        }),
+      )
+      .min(1),
+    newConcepts: z.array(conceptSchema),
   }),
   z.object({
     kind: z.literal('deleteSelection'),
     diagram: diagramIdSchema,
     targets: z.array(deleteTargetSchema),
     descendants: z.enum(['restrict', 'cascade']),
+  }),
+  z.object({
+    kind: z.literal('createConcept'),
+    concept: conceptSchema,
   }),
   z.object({
     kind: z.literal('deleteConcept'),
@@ -220,6 +245,15 @@ export const actionSchema = z.discriminatedUnion('kind', [
     label: z.string().optional(),
     nextKind: z.enum(['precedence', 'relational', 'objectFlow']).optional(),
     waypoints: z.array(pointSchema).optional(),
+    labelAt: pointSchema.nullable().optional(),
+  }),
+  z.object({
+    kind: z.literal('replaceDecomposition'),
+    decomposition: decompositionIdSchema,
+    newDecomposition: decompositionIdSchema,
+    child: diagramIdSchema,
+    title: z.string(),
+    policy: decompositionPolicySchema,
   }),
   z.object({
     kind: z.literal('reconcileBinding'),

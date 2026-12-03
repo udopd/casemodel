@@ -1,10 +1,17 @@
 import {
+  KIT_DEFAULT_PAGE,
+  KIT_SIDE_ANCHOR_INSET,
+  KIT_WORK_BOTTOM_PAD,
+  KIT_WORK_TOP,
+} from '@/core/layout/kit-frame';
+import {
   err,
   ok,
   type BindingRole,
   type Boundary,
   type BoundaryBinding,
   type ConceptId,
+  type Decomposition,
   type Diagram,
   type DiagramId,
   type EditError,
@@ -17,9 +24,9 @@ import {
   type ProcessModel,
   type ProjectDocument,
   type ProjectionIds,
+  type Rect,
   type Result,
   type Side,
-  type Decomposition,
 } from '@/core/schema';
 
 export function sideToIcomRole(side: Side): 'I' | 'C' | 'O' | 'M' {
@@ -46,17 +53,32 @@ export function resolveProjectionRole(
   return sideToIcomRole(side);
 }
 
-export function defaultBoundaryAnchor(side: Side, index: number): Point {
-  const offset = 120 + index * 70;
+export function defaultBoundaryAnchor(
+  side: Side,
+  index: number,
+  pageBounds: Rect = KIT_DEFAULT_PAGE,
+): Point {
   switch (side) {
     case 'left':
-      return { x: 40, y: offset };
-    case 'top':
-      return { x: offset, y: 60 };
+      return {
+        x: KIT_SIDE_ANCHOR_INSET,
+        y: Math.min(pageBounds.height - KIT_WORK_BOTTOM_PAD - 12, KIT_WORK_TOP + 36 + index * 64),
+      };
     case 'right':
-      return { x: 960, y: offset };
+      return {
+        x: pageBounds.width - KIT_SIDE_ANCHOR_INSET,
+        y: Math.min(pageBounds.height - KIT_WORK_BOTTOM_PAD - 12, KIT_WORK_TOP + 36 + index * 64),
+      };
+    case 'top':
+      return {
+        x: Math.min(pageBounds.width - 72, 140 + index * 110),
+        y: KIT_WORK_TOP + 12,
+      };
     case 'bottom':
-      return { x: offset, y: 560 };
+      return {
+        x: Math.min(pageBounds.width - 72, 140 + index * 110),
+        y: pageBounds.height - KIT_WORK_BOTTOM_PAD,
+      };
   }
 }
 
@@ -88,6 +110,31 @@ export function isPolicyAllowedForNode(parentNode: Node, policy: Decomposition['
     return policy === 'scenario';
   }
   return false;
+}
+
+export function promoteBoundariesToAuthored(
+  model: ProcessModel,
+  diagramId: DiagramId,
+  boundaryIds: ReadonlySet<string>,
+): ProcessModel {
+  if (boundaryIds.size === 0) return model;
+  const dIdx = model.diagrams.findIndex((d) => d.id === diagramId);
+  const diagram = model.diagrams[dIdx];
+  if (!diagram) return model;
+
+  let changed = false;
+  const nextBoundaries = diagram.boundaries.map((b) => {
+    if (boundaryIds.has(b.id) && b.origin === 'generated') {
+      changed = true;
+      return { ...b, origin: 'authored' as const };
+    }
+    return b;
+  });
+  if (!changed) return model;
+
+  const nextDiagrams = [...model.diagrams];
+  nextDiagrams[dIdx] = { ...diagram, boundaries: nextBoundaries };
+  return { ...model, diagrams: nextDiagrams };
 }
 
 export function applyParentEndAddition(
@@ -127,6 +174,7 @@ export function applyParentEndAddition(
     const childDiagram = model.diagrams[childDiagramIdx];
     if (!childDiagram) return err({ code: 'missing' });
 
+    const sameSideCount = childDiagram.boundaries.filter((b) => b.side === side).length;
     const newBoundary: Boundary = {
       id: alloc.boundary,
       side,
@@ -154,11 +202,12 @@ export function applyParentEndAddition(
       bindings: [...dec.bindings, newBinding],
     };
 
+    const pageBounds = presentation.pages[dec.child]?.bounds ?? KIT_DEFAULT_PAGE;
     const nextPresentation: ProjectDocument['presentation'] = {
       ...presentation,
       anchors: {
         ...presentation.anchors,
-        [alloc.boundary]: defaultBoundaryAnchor(side, childDiagram.boundaries.length),
+        [alloc.boundary]: defaultBoundaryAnchor(side, sameSideCount, pageBounds),
       },
     };
 
@@ -189,6 +238,149 @@ export function applyParentEndAddition(
   affectedDiagrams.add(dec.child);
 
   return ok({ model: { ...model, decompositions: nextDecs }, presentation });
+}
+
+export function reconcileSameParentEndUpdate(
+  model: ProcessModel,
+  presentation: ProjectDocument['presentation'],
+  parentNodeId: NodeId,
+  params: {
+    readonly endId: EndId;
+    readonly isFrom: boolean;
+    readonly oldSide: Side;
+    readonly newSide: Side;
+    readonly oldOrder: number;
+    readonly newOrder: number;
+    readonly oldConceptId: ConceptId | null;
+    readonly newConceptId: ConceptId | null;
+  },
+  touched: Set<EntityId>,
+  affectedDiagrams: Set<DiagramId>,
+): { model: ProcessModel; presentation: ProjectDocument['presentation'] } {
+  const decIdx = model.decompositions.findIndex((d) => d.parentNode === parentNodeId);
+  if (decIdx === -1) return { model, presentation };
+
+  const dec = model.decompositions[decIdx]!;
+  const nextRole = resolveProjectionRole(dec.policy, params.newSide, params.isFrom);
+  let nextModel = model;
+  let nextPres = presentation;
+
+  const childDiagramIdx = nextModel.diagrams.findIndex((d) => d.id === dec.child);
+  const childDiagram = nextModel.diagrams[childDiagramIdx];
+  if (!childDiagram) return { model, presentation };
+
+  const updatedBoundaries = [...childDiagram.boundaries];
+  const nextAnchors = { ...nextPres.anchors };
+  let childBoundariesChanged = false;
+  let anchorsChanged = false;
+
+  const nextBindings = dec.bindings.map((binding) => {
+    if (binding.state === 'orphan' || binding.parent !== params.endId) {
+      return binding;
+    }
+
+    if (binding.state === 'excluded') {
+      touched.add(binding.id);
+      affectedDiagrams.add(dec.child);
+      return { ...binding, role: nextRole, order: params.newOrder };
+    }
+
+    if (dec.policy === 'icom') {
+      let diverged = false;
+      for (const target of binding.targets) {
+        if (!('boundary' in target)) continue;
+        const bIdx = updatedBoundaries.findIndex((b) => b.id === target.boundary);
+        const boundary = updatedBoundaries[bIdx];
+        if (!boundary) continue;
+
+        let nextSide = boundary.side;
+        let nextOrder = boundary.order;
+        let nextConcept = boundary.concept;
+
+        if (boundary.side === params.oldSide) {
+          nextSide = params.newSide;
+        } else if (boundary.side !== params.newSide) {
+          diverged = true;
+        }
+
+        if (boundary.order === params.oldOrder) {
+          nextOrder = params.newOrder;
+        } else if (boundary.order !== params.newOrder) {
+          diverged = true;
+        }
+
+        if (params.newConceptId) {
+          if (params.oldConceptId && boundary.concept === params.oldConceptId) {
+            nextConcept = params.newConceptId;
+          } else if (boundary.concept !== params.newConceptId) {
+            diverged = true;
+          }
+        }
+
+        if (
+          nextSide !== boundary.side ||
+          nextOrder !== boundary.order ||
+          nextConcept !== boundary.concept
+        ) {
+          updatedBoundaries[bIdx] = {
+            ...boundary,
+            side: nextSide,
+            order: nextOrder,
+            concept: nextConcept,
+          };
+          childBoundariesChanged = true;
+          touched.add(boundary.id);
+          if (nextSide !== boundary.side) {
+            const sideIdx = updatedBoundaries.filter((b, i) => i < bIdx && b.side === nextSide).length;
+            const pageBounds = nextPres.pages[dec.child]?.bounds ?? KIT_DEFAULT_PAGE;
+            nextAnchors[boundary.id] = defaultBoundaryAnchor(nextSide, sideIdx, pageBounds);
+            anchorsChanged = true;
+          }
+        }
+      }
+
+      touched.add(binding.id);
+      affectedDiagrams.add(dec.child);
+      return {
+        ...binding,
+        role: nextRole,
+        order: params.newOrder,
+        state: diverged ? ('pending' as const) : binding.state,
+      };
+    }
+
+    // Hybrid (toDfd / toIdef3) or DFD balance: reopen accepted binding on role/concept change
+    const conceptChanged = params.oldConceptId !== params.newConceptId;
+    const roleChanged = nextRole !== binding.role;
+    const shouldReopen =
+      (dec.policy === 'toDfd' || dec.policy === 'toIdef3') &&
+      binding.state === 'bound' &&
+      (conceptChanged || roleChanged);
+
+    touched.add(binding.id);
+    affectedDiagrams.add(dec.child);
+    return {
+      ...binding,
+      role: nextRole,
+      order: params.newOrder,
+      state: shouldReopen ? ('pending' as const) : binding.state,
+    };
+  });
+
+  if (childBoundariesChanged) {
+    const nextDiagrams = [...nextModel.diagrams];
+    nextDiagrams[childDiagramIdx] = { ...childDiagram, boundaries: updatedBoundaries };
+    nextModel = { ...nextModel, diagrams: nextDiagrams };
+  }
+  if (anchorsChanged) {
+    nextPres = { ...nextPres, anchors: nextAnchors };
+  }
+
+  const nextDecs = [...nextModel.decompositions];
+  nextDecs[decIdx] = { ...dec, bindings: nextBindings };
+  nextModel = { ...nextModel, decompositions: nextDecs };
+
+  return { model: nextModel, presentation: nextPres };
 }
 
 export function reconcileParentEndRemoval(

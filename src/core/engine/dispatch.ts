@@ -24,6 +24,7 @@ import {
   type ProcessModel,
   type ProjectDocument,
   type ProjectionIds,
+  type Rect,
   type Relation,
   type RelationId,
   type Result,
@@ -36,8 +37,9 @@ import {
   applyParentEndAddition,
   collectParentNodeIncidences,
   isPolicyAllowedForNode,
+  promoteBoundariesToAuthored,
   reconcileParentEndRemoval,
-  resolveProjectionRole,
+  reconcileSameParentEndUpdate,
 } from './reconcile';
 
 export interface CreateFreshProjectSeed {
@@ -236,6 +238,11 @@ export function apply(doc: ProjectDocument, edit: Edit): Result<Change | 'unchan
       };
 
       nextModel = { ...nextModel, dictionary: nextDict, diagrams: nextDiagrams };
+      const touchedBoundaries = new Set<string>();
+      if ('boundary' in relation.from.at) touchedBoundaries.add(relation.from.at.boundary);
+      if ('boundary' in relation.to.at) touchedBoundaries.add(relation.to.at.boundary);
+      nextModel = promoteBoundariesToAuthored(nextModel, diagramId, touchedBoundaries);
+
       touched.add(relation.id);
       for (const c of newConcepts) touched.add(c.id);
       for (const n of newNetworks) touched.add(n.id);
@@ -318,6 +325,9 @@ export function apply(doc: ProjectDocument, edit: Edit): Result<Change | 'unchan
       const nextDiagrams = [...nextModel.diagrams];
       nextDiagrams[dIdx] = { ...diagram, relations: nextRelations };
       nextModel = { ...nextModel, diagrams: nextDiagrams };
+      if ('boundary' in at) {
+        nextModel = promoteBoundariesToAuthored(nextModel, diagramId, new Set([at.boundary]));
+      }
 
       const oldParentNode = 'node' in prevEnd.at ? prevEnd.at.node : null;
       const newParentNode = 'node' in at ? at.node : null;
@@ -356,24 +366,27 @@ export function apply(doc: ProjectDocument, edit: Edit): Result<Change | 'unchan
             nextPresentation = added.value.presentation;
           }
         }
-      } else if (newParentNode !== null && 'node' in at) {
-        // Same decomposed parent node: refresh role/order on live bindings
-        const decIdx = nextModel.decompositions.findIndex((d) => d.parentNode === newParentNode);
-        if (decIdx !== -1) {
-          const dec = nextModel.decompositions[decIdx]!;
-          const nextRole = resolveProjectionRole(dec.policy, at.side, isFromEnd);
-          const nextDecs = [...nextModel.decompositions];
-          nextDecs[decIdx] = {
-            ...dec,
-            bindings: dec.bindings.map((b) =>
-              b.state !== 'orphan' && b.parent === endId
-                ? { ...b, role: nextRole, order }
-                : b,
-            ),
-          };
-          nextModel = { ...nextModel, decompositions: nextDecs };
-          affectedDiagrams.add(dec.child);
-        }
+      } else if (newParentNode !== null && 'node' in at && 'node' in prevEnd.at) {
+        const conceptId = rel.kind === 'segment' || rel.kind === 'dataFlow' ? rel.concept : null;
+        const updated = reconcileSameParentEndUpdate(
+          nextModel,
+          nextPresentation,
+          newParentNode,
+          {
+            endId,
+            isFrom: isFromEnd,
+            oldSide: prevEnd.at.side,
+            newSide: at.side,
+            oldOrder: prevEnd.order,
+            newOrder: order,
+            oldConceptId: conceptId,
+            newConceptId: conceptId,
+          },
+          touched,
+          affectedDiagrams,
+        );
+        nextModel = updated.model;
+        nextPresentation = updated.presentation;
       }
 
       if (usedAllocKeys.size !== allocations.size) {
@@ -425,7 +438,14 @@ export function apply(doc: ProjectDocument, edit: Edit): Result<Change | 'unchan
     }
 
     case 'decompose': {
-      const { parentNode: parentNodeId, decomposition: decId, child: childId, title, policy } = edit.action;
+      const {
+        parentNode: parentNodeId,
+        decomposition: decId,
+        child: childId,
+        title,
+        policy,
+        initialNodes,
+      } = edit.action;
       let parentDiagram: Diagram | null = null;
       let parentNode: Node | null = null;
       for (const d of nextModel.diagrams) {
@@ -445,11 +465,26 @@ export function apply(doc: ProjectDocument, edit: Edit): Result<Change | 'unchan
       }
 
       const childNotation = notationForPolicy(policy);
+      const seededNodes: Node[] = [];
+      const seededNodeBounds: Record<string, { bounds: Rect; pinned: boolean }> = {};
+      if (initialNodes && initialNodes.length > 0) {
+        const seenSeed = new Set<string>();
+        for (const item of initialNodes) {
+          if (!isNodeAllowedInNotation(item.node, childNotation) || seenSeed.has(item.node.id)) {
+            return err({ code: 'invalidStructure' });
+          }
+          seenSeed.add(item.node.id);
+          seededNodes.push(item.node);
+          seededNodeBounds[item.node.id] = { bounds: item.bounds, pinned: false };
+          touched.add(item.node.id);
+        }
+      }
+
       const childDiagram: Diagram = {
         id: childId,
         notation: childNotation,
         title,
-        nodes: [],
+        nodes: seededNodes,
         relations: [],
         boundaries: [],
         networks: [],
@@ -470,6 +505,10 @@ export function apply(doc: ProjectDocument, edit: Edit): Result<Change | 'unchan
       };
       nextPresentation = {
         ...nextPresentation,
+        nodes: {
+          ...nextPresentation.nodes,
+          ...seededNodeBounds,
+        },
         pages: {
           ...nextPresentation.pages,
           [childId]: {
@@ -517,6 +556,185 @@ export function apply(doc: ProjectDocument, edit: Edit): Result<Change | 'unchan
       }
 
       touched.add(decId);
+      touched.add(childId);
+      affectedDiagrams.add(parentDiagram.id);
+      affectedDiagrams.add(childId);
+      break;
+    }
+
+    case 'replaceDecomposition': {
+      const { decomposition: oldDecId, newDecomposition: newDecId, child: childId, title, policy } = edit.action;
+      const oldDec = nextModel.decompositions.find((d) => d.id === oldDecId);
+      if (!oldDec) return err({ code: 'missing' });
+
+      let parentDiagram: Diagram | null = null;
+      let parentNode: Node | null = null;
+      for (const d of nextModel.diagrams) {
+        const found = d.nodes.find((n) => n.id === oldDec.parentNode);
+        if (found) {
+          parentDiagram = d;
+          parentNode = found;
+          break;
+        }
+      }
+      if (!parentDiagram || !parentNode) return err({ code: 'missing' });
+      if (!isPolicyAllowedForNode(parentNode, policy)) {
+        return err({ code: 'invalidStructure' });
+      }
+
+      // Cascade delete old child subtree
+      const deletedNodes = new Set<NodeId>();
+      const deletedRelations = new Set<RelationId>();
+      const deletedBoundaries = new Set<string>();
+      const deletedVertices = new Set<string>();
+      const deletedDecompositions = new Set<string>([oldDec.id]);
+      const deletedDiagrams = new Set<DiagramId>();
+      const removedEndIds = new Set<string>();
+
+      const queue: Decomposition[] = [oldDec];
+      while (queue.length > 0) {
+        const curDec = queue.shift()!;
+        if (deletedDiagrams.has(curDec.child)) continue;
+        deletedDiagrams.add(curDec.child);
+        affectedDiagrams.add(curDec.child);
+
+        const dgm = nextModel.diagrams.find((d) => d.id === curDec.child);
+        if (!dgm) continue;
+        for (const n of dgm.nodes) {
+          deletedNodes.add(n.id);
+          for (const childDec of nextModel.decompositions) {
+            if (childDec.parentNode === n.id) {
+              deletedDecompositions.add(childDec.id);
+              queue.push(childDec);
+            }
+          }
+        }
+        for (const b of dgm.boundaries) deletedBoundaries.add(b.id);
+        for (const net of dgm.networks) {
+          for (const v of net.vertices) deletedVertices.add(v.id);
+        }
+        for (const r of dgm.relations) {
+          deletedRelations.add(r.id);
+          removedEndIds.add(r.from.id);
+          removedEndIds.add(r.to.id);
+        }
+      }
+
+      nextModel = {
+        ...nextModel,
+        decompositions: nextModel.decompositions.filter((d) => !deletedDecompositions.has(d.id)),
+        diagrams: nextModel.diagrams
+          .filter((d) => !deletedDiagrams.has(d.id))
+          .map((d) => ({
+            ...d,
+            nodes: d.nodes.map((n) => {
+              if (n.kind !== 'referent') return n;
+              if ('node' in n.target && deletedNodes.has(n.target.node)) {
+                touched.add(n.id);
+                affectedDiagrams.add(d.id);
+                return { ...n, target: { unresolved: n.target.node } };
+              }
+              if ('diagram' in n.target && deletedDiagrams.has(n.target.diagram)) {
+                touched.add(n.id);
+                affectedDiagrams.add(d.id);
+                return { ...n, target: { unresolved: n.target.diagram } };
+              }
+              return n;
+            }),
+          })),
+      };
+
+      const nextNodesPres = { ...nextPresentation.nodes };
+      const nextAnchors = { ...nextPresentation.anchors };
+      const nextEndOffsets = { ...nextPresentation.endOffsets };
+      const nextRelPres = { ...nextPresentation.relations };
+      const nextStyles = { ...nextPresentation.styles };
+      const nextPages = { ...nextPresentation.pages };
+      for (const nId of deletedNodes) { delete nextNodesPres[nId]; delete nextStyles[nId]; touched.add(nId); }
+      for (const bId of deletedBoundaries) { delete nextAnchors[bId as keyof typeof nextAnchors]; delete nextStyles[bId as keyof typeof nextStyles]; }
+      for (const vId of deletedVertices) { delete nextAnchors[vId as keyof typeof nextAnchors]; delete nextStyles[vId as keyof typeof nextStyles]; }
+      for (const eId of removedEndIds) { delete nextEndOffsets[eId as EndId]; }
+      for (const rId of deletedRelations) { delete nextRelPres[rId]; delete nextStyles[rId]; }
+      for (const dId of deletedDiagrams) { delete nextPages[dId]; delete nextStyles[dId]; }
+
+      const parentPage = nextPages[parentDiagram.id];
+      const childNotation = notationForPolicy(policy);
+      const childDiagram: Diagram = {
+        id: childId,
+        notation: childNotation,
+        title,
+        nodes: [],
+        relations: [],
+        boundaries: [],
+        networks: [],
+      };
+      const newDecomposition: Decomposition = {
+        id: newDecId,
+        parentNode: parentNode.id,
+        child: childId,
+        policy,
+        bindings: [],
+      };
+
+      nextModel = {
+        ...nextModel,
+        diagrams: [...nextModel.diagrams, childDiagram],
+        decompositions: [...nextModel.decompositions, newDecomposition],
+      };
+      nextPresentation = {
+        nodes: nextNodesPres,
+        anchors: nextAnchors,
+        endOffsets: nextEndOffsets,
+        relations: nextRelPres,
+        styles: nextStyles,
+        pages: {
+          ...nextPages,
+          [childId]: {
+            bounds: { x: 0, y: 0, width: 1020, height: 640 },
+            showFrame: true,
+            frame: {
+              usedAt: parentPage?.frame.number ?? '',
+              author: nextModel.author,
+              date: parentPage?.frame.date ?? '',
+              revision: '1',
+              lifecycleStatus: parentPage?.frame.lifecycleStatus ?? 'working',
+              notes: [],
+              node: title,
+              title,
+              number: '',
+              template: parentPage?.frame.template ?? 'ru',
+            },
+          },
+        },
+      };
+
+      const decIndex = nextModel.decompositions.length - 1;
+      const incidences = collectParentNodeIncidences(parentDiagram, parentNode.id);
+      for (const inc of incidences) {
+        const added = applyParentEndAddition(
+          nextModel,
+          nextPresentation,
+          decIndex,
+          inc.end,
+          inc.side,
+          inc.isFrom,
+          inc.conceptId,
+          allocations,
+          usedAllocKeys,
+          touched,
+          affectedDiagrams,
+        );
+        if (!added.ok) return added;
+        nextModel = added.value.model;
+        nextPresentation = added.value.presentation;
+      }
+
+      if (usedAllocKeys.size !== allocations.size) {
+        return err({ code: 'invalidStructure' });
+      }
+
+      touched.add(oldDecId);
+      touched.add(newDecId);
       touched.add(childId);
       affectedDiagrams.add(parentDiagram.id);
       affectedDiagrams.add(childId);
@@ -763,6 +981,61 @@ export function apply(doc: ProjectDocument, edit: Edit): Result<Change | 'unchan
       }
 
       affectedDiagrams.add(diagramId);
+      break;
+    }
+
+    case 'pasteNodes': {
+      if (allocations.size > 0) return err({ code: 'invalidStructure' });
+      const { diagram: diagramId, nodes: itemsToPaste, newConcepts } = edit.action;
+      const dIdx = nextModel.diagrams.findIndex((d) => d.id === diagramId);
+      const diagram = nextModel.diagrams[dIdx];
+      if (!diagram) return err({ code: 'missing' });
+
+      const existingNodeIds = new Set(diagram.nodes.map((n) => n.id));
+      const existingConceptIds = new Set(nextModel.dictionary.map((c) => c.id));
+      const nextConcepts = [...nextModel.dictionary];
+      for (const c of newConcepts) {
+        if (!existingConceptIds.has(c.id)) {
+          existingConceptIds.add(c.id);
+          nextConcepts.push(c);
+          touched.add(c.id);
+        }
+      }
+
+      const appendedNodes: Node[] = [];
+      const nextBounds: Record<string, { bounds: Rect; pinned: boolean }> = {};
+      for (const item of itemsToPaste) {
+        if (!isNodeAllowedInNotation(item.node, diagram.notation)) {
+          return err({ code: 'invalidStructure' });
+        }
+        if (existingNodeIds.has(item.node.id)) {
+          return err({ code: 'conflict' });
+        }
+        existingNodeIds.add(item.node.id);
+        appendedNodes.push(item.node);
+        nextBounds[item.node.id] = { bounds: item.bounds, pinned: false };
+        touched.add(item.node.id);
+      }
+
+      const nextDiagrams = [...nextModel.diagrams];
+      nextDiagrams[dIdx] = { ...diagram, nodes: [...diagram.nodes, ...appendedNodes] };
+      nextModel = { ...nextModel, dictionary: nextConcepts, diagrams: nextDiagrams };
+      nextPresentation = {
+        ...nextPresentation,
+        nodes: { ...nextPresentation.nodes, ...nextBounds },
+      };
+      affectedDiagrams.add(diagramId);
+      break;
+    }
+
+    case 'createConcept': {
+      if (allocations.size > 0) return err({ code: 'invalidStructure' });
+      const { concept } = edit.action;
+      if (nextModel.dictionary.some((c) => c.id === concept.id)) {
+        return err({ code: 'conflict' });
+      }
+      nextModel = { ...nextModel, dictionary: [...nextModel.dictionary, concept] };
+      touched.add(concept.id);
       break;
     }
 

@@ -17,7 +17,12 @@ import {
   type Result,
   type VertexId,
 } from '@/core/schema';
-import { applyParentEndAddition, reconcileParentEndRemoval } from '../reconcile';
+import {
+  applyParentEndAddition,
+  promoteBoundariesToAuthored,
+  reconcileParentEndRemoval,
+  reconcileSameParentEndUpdate,
+} from '../reconcile';
 
 export type ExtendedAction = Exclude<
   Action,
@@ -28,6 +33,9 @@ export type ExtendedAction = Exclude<
       | 'reconnect'
       | 'moveNodes'
       | 'decompose'
+      | 'replaceDecomposition'
+      | 'pasteNodes'
+      | 'createConcept'
       | 'deleteSelection'
       | 'deleteConcept';
   }
@@ -366,16 +374,46 @@ export function applyExtendedAction(
         if (currentTunnel === tunnelTarget.tunnelAbove) return ok('unchanged' as const);
 
         const nextBoundary = tunnelTarget.tunnelAbove
-          ? { ...boundary, tunnelAbove: true as const }
-          : (({ tunnelAbove: _, ...rest }) => rest)(boundary);
+          ? { ...boundary, origin: 'authored' as const, tunnelAbove: true as const }
+          : (({ tunnelAbove: _, ...rest }) => ({ ...rest, origin: 'authored' as const }))(boundary);
 
         const nextBoundaries = [...diagram.boundaries];
         nextBoundaries[bIdx] = nextBoundary;
         const nextDiagrams = [...model.diagrams];
         nextDiagrams[dIdx] = { ...diagram, boundaries: nextBoundaries };
+
+        let nextDecompositions = model.decompositions;
+        if (tunnelTarget.tunnelAbove) {
+          nextDecompositions = model.decompositions.map((dec) => {
+            if (dec.child !== action.diagram) return dec;
+            let decChanged = false;
+            const nextBindings = dec.bindings.map((binding) => {
+              if (binding.state === 'excluded' || binding.state === 'orphan') return binding;
+              const remaining = binding.targets.filter(
+                (t) => !('boundary' in t && t.boundary === boundary.id),
+              );
+              if (remaining.length === binding.targets.length) return binding;
+              decChanged = true;
+              touched.add(binding.id);
+              return {
+                id: binding.id,
+                role: binding.role,
+                order: binding.order,
+                state: remaining.length === 0 ? ('pending' as const) : binding.state,
+                parent: binding.parent,
+                targets: remaining,
+              };
+            });
+            return decChanged ? { ...dec, bindings: nextBindings } : dec;
+          });
+        }
+
         touched.add(boundary.id);
         affectedDiagrams.add(action.diagram);
-        return ok({ model: { ...model, diagrams: nextDiagrams }, presentation });
+        return ok({
+          model: { ...model, diagrams: nextDiagrams, decompositions: nextDecompositions },
+          presentation,
+        });
       }
 
       const targetEndId = tunnelTarget.end;
@@ -499,6 +537,7 @@ export function applyExtendedAction(
         side: action.side ?? boundary.side,
         order: action.order ?? boundary.order,
         concept: action.concept ?? boundary.concept,
+        origin: 'authored' as const,
       };
       const nextBoundaries = [...diagram.boundaries];
       nextBoundaries[bIdx] = nextBoundary;
@@ -527,6 +566,7 @@ export function applyExtendedAction(
       }
 
       const nextAnchors = { ...presentation.anchors };
+      const movedBoundaries = new Set<string>();
       let changed = false;
       for (const [id, pt] of Object.entries(action.anchors)) {
         if (!validIds.has(id)) return err({ code: 'missing' });
@@ -534,14 +574,18 @@ export function applyExtendedAction(
         const prev = nextAnchors[id as BoundaryId | VertexId];
         if (prev && prev.x === pt.x && prev.y === pt.y) continue;
         nextAnchors[id as BoundaryId | VertexId] = pt;
+        if (diagram.boundaries.some((b) => b.id === id)) {
+          movedBoundaries.add(id);
+        }
         touched.add(id as EntityId);
         changed = true;
       }
 
       if (!changed) return ok('unchanged' as const);
+      const nextModel = promoteBoundariesToAuthored(model, action.diagram, movedBoundaries);
       affectedDiagrams.add(action.diagram);
       return ok({
-        model,
+        model: nextModel,
         presentation: { ...presentation, anchors: nextAnchors },
       });
     }
@@ -555,6 +599,7 @@ export function applyExtendedAction(
       const rel = diagram.relations[rIdx];
       if (!rel) return err({ code: 'missing' });
 
+      const oldConceptId = rel.kind === 'segment' || rel.kind === 'dataFlow' ? rel.concept : null;
       let nextRel: Relation = rel;
       if (rel.kind === 'segment' || rel.kind === 'dataFlow') {
         if (action.concept !== undefined) {
@@ -572,25 +617,58 @@ export function applyExtendedAction(
       nextRelations[rIdx] = nextRel;
       const nextDiagrams = [...model.diagrams];
       nextDiagrams[dIdx] = { ...diagram, relations: nextRelations };
+      let nextModel: ProcessModel = { ...model, diagrams: nextDiagrams };
 
       let nextPres = presentation;
-      if (action.waypoints !== undefined) {
+      if (action.waypoints !== undefined || action.labelAt !== undefined) {
         const curRelPres = nextPres.relations[action.relation];
+        const nextWaypoints = action.waypoints !== undefined ? action.waypoints : (curRelPres?.waypoints ?? []);
+        const nextLabelAt = action.labelAt === null ? undefined : (action.labelAt !== undefined ? action.labelAt : curRelPres?.labelAt);
         nextPres = {
           ...nextPres,
           relations: {
             ...nextPres.relations,
             [action.relation]: {
-              waypoints: action.waypoints,
-              ...(curRelPres?.labelAt ? { labelAt: curRelPres.labelAt } : {}),
+              waypoints: nextWaypoints,
+              ...(nextLabelAt ? { labelAt: nextLabelAt } : {}),
             },
           },
         };
       }
 
+      const newConceptId =
+        nextRel.kind === 'segment' || nextRel.kind === 'dataFlow' ? nextRel.concept : null;
+      if (oldConceptId !== null && newConceptId !== null && oldConceptId !== newConceptId) {
+        for (const [end, isFrom] of [
+          [nextRel.from, true],
+          [nextRel.to, false],
+        ] as const) {
+          if (!('node' in end.at)) continue;
+          const reconciled = reconcileSameParentEndUpdate(
+            nextModel,
+            nextPres,
+            end.at.node,
+            {
+              endId: end.id,
+              isFrom,
+              oldSide: end.at.side,
+              newSide: end.at.side,
+              oldOrder: end.order,
+              newOrder: end.order,
+              oldConceptId,
+              newConceptId,
+            },
+            touched,
+            affectedDiagrams,
+          );
+          nextModel = reconciled.model;
+          nextPres = reconciled.presentation;
+        }
+      }
+
       touched.add(action.relation);
       affectedDiagrams.add(action.diagram);
-      return ok({ model: { ...model, diagrams: nextDiagrams }, presentation: nextPres });
+      return ok({ model: nextModel, presentation: nextPres });
     }
 
     case 'reconcileBinding': {

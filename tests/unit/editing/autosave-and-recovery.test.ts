@@ -104,4 +104,42 @@ describe('backup-slot LocalStorage recovery and stale worker revision rejection'
     store.getState().applyAsyncWorkerValidation('open_live_1', 1, staleSummary);
     expect(store.getState().validation.checkedRevision).toBe(2);
   });
+
+  it('clears zundo history on replaceProject and allows remove from a new session writerId when lease is free', async () => {
+    const { storage } = createMemoryStorageWithCorruption();
+    const repo1 = new LocalStorageProjectRepository(storage, 'writer_session_1');
+    const repo2 = new LocalStorageProjectRepository(storage, 'writer_session_2');
+
+    let seq = 0;
+    const clock: ClockPort = { nowIso: () => '2026-12-01T10:00:00.000Z' };
+    const ids: IdGeneratorPort = { nextId: (p) => `${p}_x_${++seq}` };
+
+    const doc1 = createNewProject({ clock, ids }, {
+      title: 'Первый проект',
+      contextActivityName: 'A0',
+      author: 'Аналитик',
+      frameDateLabel: '01.12.2026',
+    });
+    const doc2 = createNewProject({ clock, ids }, {
+      title: 'Второй проект',
+      contextActivityName: 'A0-2',
+      author: 'Аналитик',
+      frameDateLabel: '01.12.2026',
+    });
+
+    const store = createWorkbenchStore(doc1, 'open_1', ids);
+    store.getState().renameProject('Правка 1', clock, ids);
+    expect(store.temporal.getState().pastStates.length).toBe(1);
+
+    store.getState().replaceProject(doc2, 'open_2', ids, null, null);
+    expect(store.temporal.getState().pastStates).toHaveLength(0);
+    store.getState().undoRevision(clock, ids);
+    expect(store.getState().document.id).toBe(doc2.id);
+    expect(store.getState().document.meta.title).toBe('Второй проект');
+
+    expect((await repo1.save(doc1, null)).ok).toBe(true);
+    // New session writerId can delete a project without an active TabWriterLock lease
+    const removed = await repo2.remove(doc1.id, doc1.revision);
+    expect(removed.ok).toBe(true);
+  });
 });
