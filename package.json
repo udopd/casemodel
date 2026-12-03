@@ -9,8 +9,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build && node scripts/normalize-export-segments.mjs",
-    "typecheck": "next typegen && tsc --noEmit",
-    "lint": "eslint . && node scripts/check-boundaries.mjs",
+    "typecheck": "next typegen && tsc --noEmit -p tsconfig.pure.json && tsc --noEmit",
+    "lint": "eslint . --max-warnings=0 && node scripts/check-boundaries.mjs",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "test:unit": "vitest run",
     "test:e2e": "playwright test"

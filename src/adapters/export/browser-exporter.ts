@@ -3,7 +3,7 @@ import { jsPDF } from 'jspdf';
 import { buildPdfReportPlan } from '@/core/generators/report-plan';
 import { buildDrawingScene, sceneToPortableSvg } from '@/core/generators/scene';
 import { DEFAULT_LAYOUT_SETTINGS, routeDiagramOrthogonal } from '@/core/layout/bounds';
-import type { ExportPort } from '@/core/ports';
+import type { WorkbenchExportPort } from '@/core/ports';
 import {
   deriveDisplayCodes,
   err,
@@ -342,9 +342,9 @@ function buildRoutesAndSceneForDiagram(
 }
 
 /**
- * Browser ExportPort implementation supporting .bpw.json, portable SVG, 2x isolated PNG, and Cyrillic PDF reports.
+ * Browser WorkbenchExportPort implementation supporting .bpw.json, portable SVG, 2x isolated PNG, and Cyrillic PDF reports.
  */
-export class BrowserExportAdapter implements ExportPort {
+export class BrowserExportAdapter implements WorkbenchExportPort {
   private readonly options: BrowserExportOptions;
 
   constructor(options: BrowserExportOptions = {}) {

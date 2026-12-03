@@ -1128,7 +1128,7 @@ export function apply(doc: ProjectDocument, edit: Edit): Result<Change | 'unchan
   }
 
   return ok({
-    next: validated.value,
+    next: nextDoc,
     touched: [...touched],
     diagrams: [...affectedDiagrams],
   });

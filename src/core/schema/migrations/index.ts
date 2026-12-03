@@ -33,8 +33,7 @@ export function migrateAndParseDocumentShape(
     return err('unsupportedVersion');
   }
 
-  const cloned: unknown = JSON.parse(JSON.stringify(raw));
-  const parsed = projectDocumentSchema.safeParse(cloned);
+  const parsed = projectDocumentSchema.safeParse(raw);
   if (!parsed.success) {
     return err('invalidStructure');
   }

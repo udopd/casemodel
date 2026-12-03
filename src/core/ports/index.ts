@@ -1,5 +1,5 @@
 export * from './runtime';
 export * from './repository';
-export * from './geometry';
+export * from './workbench-geometry';
 export * from './validation';
-export * from './export';
+export * from './workbench-export';

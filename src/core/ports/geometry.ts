@@ -1,71 +1,60 @@
-import type { Job, JobReply } from '../schema/common/diagnostics';
-import type { BoundaryId, DiagramId, EndId, NodeId, RelationId, VertexId } from '../schema/common/ids';
-import type { By, Point, Rect } from '../schema/common/primitives';
-import type {
-  DrawingScene,
-  FontKey,
-  GeometryError,
-  RoutePaths,
-} from '../schema/geometry/scene';
-import type { Diagram, ProjectDocument } from '../schema/process/document';
-import type { TextMeasurement } from './runtime';
+import type { By, EndId, EntityId, NodeId, RelationId } from "../schema/common/identity.ts";
+import type { Point, Rect, UInt } from "../schema/common/primitives.ts";
+import type { Diagram, End, Side } from "../schema/process/diagram.ts";
+import type { DiagramJob, JobReply } from "./jobs.ts";
+import type { Result } from "./result.ts";
 
-export type PlacementMode = 'initial' | 'auto';
+export type GeometryFault = { code: "unmeasured" | "noSpace" | "unroutable"; subjects: EntityId[] };
+export type GeometryError = GeometryFault | { code: "cancelled"; subjects: EntityId[] };
+// A successful batch contains exactly the requested relation IDs, including individual faults.
+export type RoutePaths = By<RelationId, Result<Point[], GeometryFault>>;
 
-export interface LayoutSettings {
-  readonly gridStep: number;
-  readonly nodePadding: number;
-  readonly portSpacing: number;
-  readonly obstacleMargin: number;
-  readonly feedbackLaneGap: number;
-  readonly strategyVersion: string;
-}
-
-export interface EndpointPair {
-  readonly relationId: RelationId;
-  readonly fromEndId: EndId;
-  readonly toEndId: EndId;
-}
-
-export interface SymbolCatalog {
-  readonly profile: 'bpwin-ru';
-}
-
-export type MeasuredTextByKey = Record<string, TextMeasurement>;
-
+type InputBounds = Readonly<By<NodeId, Readonly<Rect>>>;
+export type NodeSize = Readonly<Pick<Rect, "width" | "height">>;
+export type PlacementSettings = { nodeGap: number; layerGap: number };
+export type PlacementRequest = {
+  job: DiagramJob<"place">;
+  mode: "initial" | "auto";
+  diagram: Diagram;
+  currentBounds: InputBounds;
+  measuredSizes: Readonly<By<NodeId, NodeSize>>;
+  pinned: readonly NodeId[];
+  settings: PlacementSettings;
+  seed: UInt;
+};
+export type PlacementReply = JobReply<By<NodeId, Rect>, GeometryError, DiagramJob<"place">>;
 export interface PlacementPort {
-  place(
-    job: Job,
-    mode: PlacementMode,
-    diagram: Diagram,
-    currentBounds: By<NodeId, Rect>,
-    measuredSizes: By<NodeId, TextMeasurement>,
-    pins: By<NodeId, boolean>,
-    settings: LayoutSettings,
-    seed: number,
-  ): Promise<JobReply<By<NodeId, Rect>, GeometryError>>;
+  place(request: PlacementRequest): Promise<PlacementReply>;
 }
 
+export type EndpointPair = { relationId: RelationId; from: EndId; to: EndId; feedback: boolean };
+export type RouteAnchor = Pick<End, "id" | "at" | "order"> & { point: Readonly<Point>; outward: Side };
+export type RouteObstacle = {
+  kind: "frame" | "label";
+  subject: EntityId;
+  bounds: Readonly<Rect>;
+  // Only these ends' terminal stubs may cross the reserved rectangle.
+  terminalEnds: readonly EndId[];
+};
+export type RoutingSettings = { clearance: number; bendPenalty: number; feedbackLaneGap: number };
+export type RoutingRequest = {
+  job: DiagramJob<"route">;
+  fixedBounds: InputBounds;
+  endpointPairs: readonly EndpointPair[];
+  orderedAnchors: readonly RouteAnchor[];
+  obstacles: readonly RouteObstacle[];
+  waypoints: Readonly<By<RelationId, readonly Readonly<Point>[]>>;
+  settings: RoutingSettings;
+  seed: UInt;
+};
+export type RoutingReply = JobReply<RoutePaths, GeometryError, DiagramJob<"route">>;
 export interface RoutingPort {
-  route(
-    job: Job,
-    fixedBounds: By<NodeId, Rect>,
-    endpointPairs: readonly EndpointPair[],
-    orderedAnchors: By<BoundaryId | VertexId | EndId, Point>,
-    obstacles: readonly Rect[],
-    waypoints: By<RelationId, readonly Point[]>,
-    settings: LayoutSettings,
-  ): Promise<JobReply<RoutePaths, GeometryError>>;
+  route(request: RoutingRequest): Promise<RoutingReply>;
 }
 
-export interface SceneBuilderPort {
-  buildScene(
-    job: Job,
-    frozenDoc: ProjectDocument,
-    diagramId: DiagramId,
-    measurements: MeasuredTextByKey,
-    routes: RoutePaths,
-    symbols: SymbolCatalog,
-    measureFont?: (text: string, font: FontKey, size: number) => TextMeasurement,
-  ): JobReply<DrawingScene, GeometryError>;
+// Check the key set on receipt of a successful worker batch before publishing any paths.
+export function hasCompleteRouteBatch(pairs: readonly EndpointPair[], paths: RoutePaths): boolean {
+  const ids = new Set(pairs.map(pair => pair.relationId));
+  return ids.size === pairs.length && ids.size === Object.keys(paths).length
+    && pairs.every(({ relationId }) => Object.hasOwn(paths, relationId) && paths[relationId] !== undefined);
 }

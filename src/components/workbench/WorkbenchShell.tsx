@@ -38,10 +38,10 @@ import { defaultNodeSize } from '@/core/layout/placement';
 import type {
   AsyncComputePort,
   ClockPort,
-  ExportPort,
+  WorkbenchExportPort,
   FileImportPort,
   IdGeneratorPort,
-  PlacementPort,
+  WorkbenchPlacementPort,
   RepositoryPort,
   TextMeasurementPort,
 } from '@/core/ports';
@@ -167,13 +167,13 @@ export interface WorkbenchShellProps {
   readonly ids: IdGeneratorPort;
   readonly repository?: RepositoryPort;
   readonly fileImporter?: FileImportPort;
-  readonly placementPort?: PlacementPort;
+  readonly placementPort?: WorkbenchPlacementPort;
   readonly textMeasurementPort?: TextMeasurementPort;
   readonly computePort?: AsyncComputePort | undefined;
   readonly createExporter?: (options: {
     signal?: AbortSignal;
     onProgress?: (p: PdfProgressState) => void;
-  }) => ExportPort;
+  }) => WorkbenchExportPort;
   readonly acquireTabLock?: (
     projectId: ProjectId,
     onReadOnlyChange: (readOnly: boolean) => void,
