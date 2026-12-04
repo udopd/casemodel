@@ -5,9 +5,9 @@ import {
   buildAutoLayoutActionForDiagram,
   computeAllDiagramRoutes,
   createNewProject,
-  exportDiagramSvgArtifact,
-  exportProjectJsonArtifact,
   exportSnapshotWithPort,
+  makeExportJob,
+  makeWorkbenchJob,
   loadOrRecoverFromRepository,
   renameWorkbenchTitle,
   runModelValidationCheck,
@@ -15,22 +15,22 @@ import {
 } from '@/application/workbench';
 import type {
   ClockPort,
-  WorkbenchExportPort,
   IdGeneratorPort,
-  WorkbenchPlacementPort,
   RepositoryPort,
-  TextMeasurementPort,
 } from '@/core/ports';
+import type { ExportError, ExportRequest, ExportSnapshot, FileArtifact } from '@/core/ports/export';
+import type { GeometryError, PlacementPort, RoutePaths } from '@/core/ports/geometry';
+import type { MeasurementPort } from '@/core/ports/measurement';
+import { matchesJob, type DiagramJob, type Job } from '@/core/ports/jobs';
 import {
+  err,
+  ok,
   openIdSchema,
   type Action,
   type DiagramId,
   type Diagnostic,
   type EditError,
   type EntityId,
-  type ExportError,
-  type ExportRequest,
-  type FileArtifact,
   type ModelValidationSummary,
   type OpenFileError,
   type OpenId,
@@ -38,7 +38,6 @@ import {
   type ProjectId,
   type RepositoryError,
   type Result,
-  type RoutePaths,
   type SaveStatus,
   type UInt,
 } from '@/core/schema';
@@ -103,7 +102,6 @@ export interface WorkbenchActions {
     openId: string,
     revision: UInt,
     summary: ModelValidationSummary,
-    routesByDiagram?: Record<string, RoutePaths>,
   ) => void;
   replaceProject: (
     nextDocument: ProjectDocument,
@@ -117,19 +115,17 @@ export interface WorkbenchActions {
     clock: ClockPort,
     ids: IdGeneratorPort,
   ) => void;
-  exportProjectJson: () => FileArtifact;
-  exportActiveDiagramSvg: (ids: IdGeneratorPort) => Result<FileArtifact, ExportError>;
   exportSnapshot: (
-    exporter: WorkbenchExportPort,
+    createExporter: (isCurrent: () => boolean) => ExportSnapshot,
     request: ExportRequest,
     ids: IdGeneratorPort,
-  ) => Promise<Result<FileArtifact, ExportError>>;
+  ) => Promise<Result<FileArtifact, ExportError> | null>;
   runAutoLayout: (
-    placement: WorkbenchPlacementPort,
-    textMeasurer: TextMeasurementPort,
+    placement: PlacementPort,
+    textMeasurer: MeasurementPort,
     clock: ClockPort,
     ids: IdGeneratorPort,
-  ) => Promise<boolean>;
+  ) => Promise<Result<void, GeometryError> | null>;
   loadOrRecoverProject: (
     projectId: ProjectId,
     repository: RepositoryPort,
@@ -197,6 +193,17 @@ function evaluateSyncCheckAndRoutes(
   return { validation, routesByDiagram };
 }
 
+function freezeSnapshot(doc: ProjectDocument): ProjectDocument {
+  const copy = structuredClone(doc);
+  function freeze(value: unknown): void {
+    if (typeof value !== 'object' || value === null) return;
+    for (const child of Object.values(value)) freeze(child);
+    Object.freeze(value);
+  }
+  freeze(copy);
+  return copy;
+}
+
 export function createWorkbenchStore(
   initialDocument: ProjectDocument,
   initialOpenIdRaw: string,
@@ -204,6 +211,9 @@ export function createWorkbenchStore(
 ) {
   const rootDiagramId = initialDocument.models[0]?.root ?? ('dgm_a_minus_0' as DiagramId);
   const initialEval = evaluateSyncCheckAndRoutes(initialDocument, initialOpenIdRaw, initialIds);
+
+  const latestPlacement = new Map<DiagramId, DiagramJob<'place'>>();
+  const latestExport = new Map<string, Job>();
 
   const store = create<WorkbenchStoreState>()(
     temporal(
@@ -366,18 +376,16 @@ export function createWorkbenchStore(
           });
         },
 
-        applyAsyncWorkerValidation: (openId, revision, summary, routesByDiagram) => {
+        applyAsyncWorkerValidation: (openId, revision) => {
           const cur = get();
-          if (cur.openId !== openId || cur.document.revision !== revision) {
-            return;
-          }
-          set({
-            validation: summary,
-            ...(routesByDiagram ? { routesByDiagram } : {}),
-          });
+          if (cur.openId !== openId || cur.document.revision !== revision) return;
+          // Legacy snapshot notifications carry no owned job. Recheck locally before publishing.
+          get().revalidateModel(initialIds);
         },
 
         replaceProject: (nextDocument, openIdRaw, ids, storedRevision = null, recoveryNotice = null) => {
+          latestPlacement.clear();
+          latestExport.clear();
           store.temporal.getState().clear();
           const nextRoot = nextDocument.models[0]?.root ?? get().activeDiagramId;
           const evaluated = evaluateSyncCheckAndRoutes(nextDocument, openIdRaw, ids);
@@ -403,43 +411,47 @@ export function createWorkbenchStore(
           get().replaceProject(fresh, ids.nextId('open'), ids, null, null);
         },
 
-        exportProjectJson: () => exportProjectJsonArtifact(get().document),
-        exportActiveDiagramSvg: (ids) => {
+        exportSnapshot: async (createExporter, request, ids) => {
           const state = get();
-          return exportDiagramSvgArtifact(state.document, state.activeDiagramId, state.openId, ids);
-        },
-
-        exportSnapshot: async (exporter, request, ids) => {
-          const state = get();
-          const frozenDoc = state.document;
-          const reply = await exportSnapshotWithPort(
-            exporter,
-            request,
-            frozenDoc,
-            state.openId,
-            ids,
-          );
-          return reply.result;
+          const frozenDoc = freezeSnapshot(state.document);
+          const job = makeExportJob(request, frozenDoc, state.openId, ids);
+          const scope = request.scope.kind === 'diagram' ? `diagram:${request.scope.diagramId}` : request.scope.kind;
+          latestExport.set(scope, job);
+          const isCurrent = () => {
+            const active = latestExport.get(scope);
+            return Boolean(active && matchesJob(job, active) && get().openId === job.openId);
+          };
+          try {
+            const reply = await exportSnapshotWithPort(createExporter(isCurrent), request, frozenDoc, job);
+            return isCurrent() && matchesJob(job, reply.job) ? reply.result : null;
+          } catch {
+            return isCurrent() ? err({ code: 'renderFailed' }) : null;
+          } finally {
+            if (latestExport.get(scope) === job) latestExport.delete(scope);
+          }
         },
 
         runAutoLayout: async (placement, textMeasurer, clock, ids) => {
           const snapshot = get();
-          const action = await buildAutoLayoutActionForDiagram(
-            snapshot.document,
-            snapshot.activeDiagramId,
-            placement,
-            textMeasurer,
-            snapshot.openId,
-            ids,
-          );
-          if (!action) return false;
-          // Discard stale layout result if revision changed while awaiting async placement
-          if (get().openId !== snapshot.openId || get().activeDiagramId !== snapshot.activeDiagramId ||
-            get().document.revision !== snapshot.document.revision) {
-            return false;
+          const diagramId = snapshot.activeDiagramId;
+          const job = { ...makeWorkbenchJob(snapshot.document, snapshot.openId, ids, 'place'), diagramId };
+          latestPlacement.set(diagramId, job);
+          const isCurrent = () => {
+            const active = latestPlacement.get(diagramId);
+            const state = get();
+            return Boolean(active && matchesJob(job, active) && state.openId === job.openId
+              && state.document.id === job.projectId && state.document.models[0]?.id === job.modelId
+              && state.document.revision === job.revision && state.activeDiagramId === diagramId);
+          };
+          try {
+            const action = await buildAutoLayoutActionForDiagram(snapshot.document, job, placement, textMeasurer, isCurrent);
+            if (!isCurrent() || (!action.ok && action.error.code === 'cancelled')) return null;
+            if (!action.ok) return action;
+            const result = get().dispatchAction(action.value, clock, ids);
+            return result.ok ? ok(undefined) : err({ code: 'noSpace', subjects: [diagramId] });
+          } finally {
+            if (latestPlacement.get(diagramId) === job) latestPlacement.delete(diagramId);
           }
-          const res = get().dispatchAction(action, clock, ids);
-          return res.ok;
         },
 
         loadOrRecoverProject: async (

@@ -1,4 +1,5 @@
-import type { LayoutSettings, TextMeasurement } from '@/core/ports';
+import type { NodeSize, PlacementRequest, PlacementSettings } from '@/core/ports/geometry';
+import type { TextMetrics } from '@/core/ports/measurement';
 import type {
   BoundaryId,
   By,
@@ -9,7 +10,6 @@ import type {
   VertexId,
 } from '@/core/schema';
 import {
-  DEFAULT_LAYOUT_SETTINGS,
   computeMinSizeForPorts,
   rectsOverlap,
   type Size,
@@ -38,189 +38,119 @@ export function defaultNodeSize(kind: Diagram['nodes'][number]['kind']): Size {
   }
 }
 
-/**
- * Resolves measured text size and port-count spacing requirements into final node dimensions.
- */
-export function resolveNodeDimensions(
+export const DEFAULT_PLACEMENT_SETTINGS: PlacementSettings = { nodeGap: 28, layerGap: 86 };
+export const PLACEMENT_GRID = 12;
+
+export function measuredNodeSize(
   diagram: Diagram,
-  nodeId: NodeId,
-  measuredSizes: By<NodeId, TextMeasurement>,
-  settings: LayoutSettings = DEFAULT_LAYOUT_SETTINGS,
-): Size {
-  const node = diagram.nodes.find((n) => n.id === nodeId);
-  const base = node ? defaultNodeSize(node.kind) : { width: 186, height: 92 };
-
-  if (node?.kind === 'junction') {
-    return computeMinSizeForPorts(diagram, nodeId, base, 14);
-  }
-
-  const measured = measuredSizes[nodeId];
-  const withText: Size = measured
-    ? {
-        width: Math.max(base.width, Math.min(280, Math.ceil(measured.width + 36))),
-        height: Math.max(base.height, Math.min(180, Math.ceil(measured.height + 44))),
-      }
-    : base;
-
-  return computeMinSizeForPorts(diagram, nodeId, withText, settings.portSpacing);
+  node: Diagram['nodes'][number],
+  metrics: TextMetrics,
+  outline: Rect,
+): NodeSize {
+  const base = defaultNodeSize(node.kind);
+  const padding = node.kind === 'junction' ? { width: 20, height: 8 }
+    : { width: node.kind === 'store' ? 50 : 28, height: node.kind === 'process' ? 56 : 44 };
+  return computeMinSizeForPorts(diagram, node.id, {
+    width: Math.max(base.width, outline.width, Math.ceil(metrics.width + padding.width)),
+    height: Math.max(base.height, outline.height, Math.ceil(metrics.height + padding.height)),
+  }, node.kind === 'junction' ? 14 : 20);
 }
 
-/**
- * Deterministic IDEF0 staircase placement inside the KIT working area, honoring pinned bounds.
- */
-export function computeIdef0StaircasePlacement(
-  diagram: Diagram,
-  currentBounds: By<NodeId, Rect>,
-  measuredSizes: By<NodeId, TextMeasurement>,
-  pins: By<NodeId, boolean>,
-  settings: LayoutSettings = DEFAULT_LAYOUT_SETTINGS,
-): By<NodeId, Rect> {
-  const result: By<NodeId, Rect> = {};
-  const count = diagram.nodes.length;
-  if (count === 0) return result;
-
-  // Keep A-0 single context activity centered
-  if (count === 1) {
-    const only = diagram.nodes[0]!;
-    const existing = currentBounds[only.id];
-    if (pins[only.id] && existing) {
-      result[only.id] = existing;
-      return result;
-    }
-    const sz = resolveNodeDimensions(diagram, only.id, measuredSizes, settings);
-    result[only.id] = {
-      x: snapToGrid(Math.round((1020 - sz.width) / 2), settings.gridStep),
-      y: snapToGrid(Math.round(310 - sz.height / 2), settings.gridStep),
-      width: sz.width,
-      height: sz.height,
-    };
-    return result;
+export function fixedPlacementBounds(request: PlacementRequest): By<NodeId, Rect> {
+  const pinned = new Set(request.pinned);
+  const fixed = Object.create(null) as By<NodeId, Rect>;
+  for (const { id } of request.diagram.nodes) {
+    if (!Object.hasOwn(request.currentBounds, id)) continue;
+    const current = request.currentBounds[id];
+    if (current && (request.mode === 'initial' || pinned.has(id))) fixed[id] = { ...current };
   }
-
-  const placedRects: Rect[] = [];
-  for (const node of diagram.nodes) {
-    if (pins[node.id] && currentBounds[node.id]) {
-      const sz = resolveNodeDimensions(diagram, node.id, measuredSizes, settings);
-      const pinned = currentBounds[node.id]!;
-      const rect: Rect = {
-        x: pinned.x,
-        y: pinned.y,
-        width: Math.max(pinned.width, sz.width),
-        height: Math.max(pinned.height, sz.height),
-      };
-      result[node.id] = rect;
-      placedRects.push(rect);
-    }
-  }
-
-  const availW = 720;
-  const availH = 340;
-  const stepX = count > 1 ? Math.min(180, Math.floor(availW / count)) : 0;
-  const stepY = count > 1 ? Math.min(82, Math.floor(availH / count)) : 0;
-
-  diagram.nodes.forEach((node, idx) => {
-    if (result[node.id]) return;
-    const sz = resolveNodeDimensions(diagram, node.id, measuredSizes, settings);
-    let x = snapToGrid(116 + idx * stepX, settings.gridStep);
-    let y = snapToGrid(132 + idx * stepY, settings.gridStep);
-
-    let candidate: Rect = { x, y, width: sz.width, height: sz.height };
-    let attempts = 0;
-    while (placedRects.some((r) => rectsOverlap(candidate, r, settings.nodePadding)) && attempts < 24) {
-      y += settings.gridStep * 3;
-      x += settings.gridStep * 2;
-      candidate = { x, y, width: sz.width, height: sz.height };
-      attempts += 1;
-    }
-    result[node.id] = candidate;
-    placedRects.push(candidate);
-  });
-
-  return result;
+  return fixed;
 }
 
-/**
- * Deterministic topological fallback placement for DFD/IDEF3 (also used when ELK runs async/worker).
- */
-export function computeTopologicalFallbackPlacement(
-  diagram: Diagram,
-  currentBounds: By<NodeId, Rect>,
-  measuredSizes: By<NodeId, TextMeasurement>,
-  pins: By<NodeId, boolean>,
-  settings: LayoutSettings = DEFAULT_LAYOUT_SETTINGS,
-): By<NodeId, Rect> {
-  const result: By<NodeId, Rect> = {};
+export function fitsPlacement(request: PlacementRequest, bounds: By<NodeId, Rect>): boolean {
+  const fixed = fixedPlacementBounds(request);
   const placed: Rect[] = [];
+  if (Object.keys(bounds).length !== request.diagram.nodes.length) return false;
+  return request.diagram.nodes.every(({ id }) => {
+    if (!Object.hasOwn(bounds, id) || !Object.hasOwn(request.measuredSizes, id)) return false;
+    const rect = bounds[id];
+    const minimum = request.measuredSizes[id];
+    const original = fixed[id];
+    if (!rect || !minimum || ![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)
+      || rect.width < minimum.width || rect.height < minimum.height
+      || (original && (rect.x !== original.x || rect.y !== original.y
+        || rect.width !== original.width || rect.height !== original.height))
+      || placed.some(previous => rectsOverlap(rect, previous))) return false;
+    placed.push(rect);
+    return true;
+  });
+}
 
-  for (const node of diagram.nodes) {
-    if (pins[node.id] && currentBounds[node.id]) {
-      const sz = resolveNodeDimensions(diagram, node.id, measuredSizes, settings);
-      const cur = currentBounds[node.id]!;
-      const rect: Rect = {
-        x: cur.x,
-        y: cur.y,
-        width: Math.max(cur.width, sz.width),
-        height: Math.max(cur.height, sz.height),
-      };
-      result[node.id] = rect;
-      placed.push(rect);
+export function fillPlacementBounds(
+  request: PlacementRequest,
+  proposals: ReadonlyMap<string, Point>,
+): By<NodeId, Rect> {
+  const result = fixedPlacementBounds(request);
+  const placed = Object.values(result).filter((rect): rect is Rect => rect !== undefined);
+  for (const [index, node] of request.diagram.nodes.entries()) {
+    const size = request.measuredSizes[node.id];
+    if (!size || result[node.id]) continue;
+    const point = proposals.get(node.id) ?? { x: 116, y: 132 + index * (size.height + request.settings.nodeGap) };
+    const candidate = {
+      x: snapToGrid(point.x, PLACEMENT_GRID),
+      y: snapToGrid(point.y, PLACEMENT_GRID),
+      ...size,
+    };
+    // Move below colliding rectangles; each jump passes at least one obstacle.
+    let blockers = placed.filter(rect => rectsOverlap(candidate, rect, request.settings.nodeGap));
+    while (blockers.length) {
+      const bottom = Math.max(...blockers.map(rect => rect.y + rect.height));
+      const nextY = Math.ceil((bottom + request.settings.nodeGap) / PLACEMENT_GRID) * PLACEMENT_GRID;
+      if (!Number.isFinite(nextY) || nextY <= candidate.y) break;
+      candidate.y = nextY;
+      blockers = placed.filter(rect => rectsOverlap(candidate, rect, request.settings.nodeGap));
     }
-  }
-
-  // Kahn-inspired rank computation (tolerant to cycles)
-  const inEdges = new Map<NodeId, NodeId[]>();
-  const rank = new Map<NodeId, number>();
-  for (const n of diagram.nodes) {
-    inEdges.set(n.id, []);
-    rank.set(n.id, 0);
-  }
-  for (const rel of diagram.relations) {
-    if ('node' in rel.from.at && 'node' in rel.to.at && rel.from.at.node !== rel.to.at.node) {
-      inEdges.get(rel.to.at.node)?.push(rel.from.at.node);
-    }
-  }
-
-  for (let pass = 0; pass < diagram.nodes.length; pass += 1) {
-    for (const rel of diagram.relations) {
-      if ('node' in rel.from.at && 'node' in rel.to.at && rel.from.at.node !== rel.to.at.node) {
-        const fromRank = rank.get(rel.from.at.node) ?? 0;
-        const toRank = rank.get(rel.to.at.node) ?? 0;
-        if (toRank <= fromRank && fromRank + 1 < diagram.nodes.length) {
-          rank.set(rel.to.at.node, fromRank + 1);
-        }
-      }
-    }
-  }
-
-  const columns = new Map<number, typeof diagram.nodes>();
-  for (const n of diagram.nodes) {
-    if (result[n.id]) continue;
-    const r = n.kind === 'store' ? Math.max(1, rank.get(n.id) ?? 0) : (rank.get(n.id) ?? 0);
-    const list = columns.get(r) ?? [];
-    list.push(n);
-    columns.set(r, list);
-  }
-
-  const colKeys = [...columns.keys()].sort((a, b) => a - b);
-  colKeys.forEach((colKey, colIdx) => {
-    const colNodes = columns.get(colKey) ?? [];
-    colNodes.forEach((node, rowIdx) => {
-      const sz = resolveNodeDimensions(diagram, node.id, measuredSizes, settings);
-      const x = snapToGrid(110 + colIdx * 235, settings.gridStep);
-      let y = snapToGrid(136 + rowIdx * 130, settings.gridStep);
-      let candidate: Rect = { x, y, width: sz.width, height: sz.height };
-      let tries = 0;
-      while (placed.some((p) => rectsOverlap(candidate, p, settings.nodePadding)) && tries < 20) {
-        y += settings.gridStep * 3;
-        candidate = { x, y, width: sz.width, height: sz.height };
-        tries += 1;
-      }
+    if (!blockers.length) {
       result[node.id] = candidate;
       placed.push(candidate);
-    });
-  });
-
+    }
+  }
   return result;
+}
+
+export function staircaseProposals(request: PlacementRequest): ReadonlyMap<string, Point> {
+  const count = request.diagram.nodes.length;
+  const stepX = Math.min(180, Math.floor(720 / count));
+  const stepY = Math.min(82, Math.floor(340 / count));
+  return new Map(request.diagram.nodes.map(({ id }, index) => {
+    const size = request.measuredSizes[id];
+    return [id, count === 1 && request.diagram.notation === 'IDEF0' && size
+      ? { x: (1020 - size.width) / 2, y: 310 - size.height / 2 }
+      : { x: 116 + index * stepX, y: 132 + index * stepY }];
+  }));
+}
+
+export function topologicalProposals(request: PlacementRequest): ReadonlyMap<string, Point> {
+  const { diagram, settings, measuredSizes } = request;
+  const ranks = new Map(diagram.nodes.map(node => [node.id, 0]));
+  for (let pass = 0; pass < diagram.nodes.length; pass += 1) {
+    for (const relation of diagram.relations) {
+      if (!('node' in relation.from.at) || !('node' in relation.to.at) || relation.from.at.node === relation.to.at.node) continue;
+      const from = ranks.get(relation.from.at.node);
+      const to = ranks.get(relation.to.at.node);
+      if (from !== undefined && to !== undefined && to <= from && from + 1 < diagram.nodes.length) {
+        ranks.set(relation.to.at.node, from + 1);
+      }
+    }
+  }
+  const rows = new Map<number, number>();
+  const width = Math.max(149, ...Object.values(measuredSizes).map(size => size?.width ?? 0));
+  return new Map(diagram.nodes.map(node => {
+    const rank = Math.max(node.kind === 'store' ? 1 : 0, ranks.get(node.id) ?? 0);
+    const row = rows.get(rank) ?? 0;
+    rows.set(rank, row + 1);
+    return [node.id, { x: 110 + rank * (width + settings.layerGap), y: 136 + row * 130 }];
+  }));
 }
 
 /**

@@ -18,7 +18,7 @@ export type ResolvedStyle = {
 };
 export type Primitive = { subject?: EntityId; layer: "diagram" | "frame"; style: ResolvedStyle } & (
   | { kind: "rect"; bounds: Rect; radius: number }
-  | { kind: "path"; d: string }
+  | { kind: "path"; d: string; transform?: readonly [number, number, number, number, number, number] }
   | { kind: "text"; baseline: Point; text: string; font: FontKey; bounds: Rect }
 );
 export type DrawingScene = { diagramId: DiagramId; revision: UInt; bounds: Rect; items: Primitive[] };

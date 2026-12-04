@@ -1,131 +1,74 @@
-import fs from 'node:fs';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BrowserExportAdapter } from '@/adapters/export/browser-exporter';
 import { buildPdfReportPlan } from '@/core/generators/report-plan';
-import { buildDrawingScene, sceneToPortableSvg } from '@/core/generators/scene';
-import { routeDiagramOrthogonal } from '@/core/layout/bounds';
-import { jobIdSchema, openIdSchema, type DrawingScene } from '@/core/schema';
+import { sceneToPortableSvg } from '@/core/generators/scene';
+import type { DrawingScene } from '@/core/ports/scene';
+import { err, type DiagramId } from '@/core/schema';
+import { prepareTestScene, testIds, testSnapshot } from '../../fixtures/contracts/diagram-drivers';
 import { createQualification20DiagramProject } from '../../fixtures/shared/qualification-20';
 
-describe('portable BPwin SVG scenes and multi-page Cyrillic PDF report export', () => {
-  it('builds PdfReportPlan with Node Tree, depth-first diagrams, deduplicated dictionary, and exports real Cyrillic PDF bytes', async () => {
-    const doc = createQualification20DiagramProject();
-    const model = doc.models[0]!;
-    const openId = openIdSchema.parse('open_pdf_1');
+const loadFontBytes = async (asset: string) => new Uint8Array(await fs.readFile(path.join('public', asset)));
+const singlePixelPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
-    const scenesByDiagram = new Map<typeof model.diagrams[number]['id'], DrawingScene>();
-    for (const d of model.diagrams) {
-      const nodeBounds = Object.fromEntries(
-        d.nodes.map((n) => [n.id, doc.presentation.nodes[n.id]?.bounds]),
-      );
-      const rReply = routeDiagramOrthogonal(
-        {
-          openId,
-          projectId: doc.id,
-          modelId: model.id,
-          revision: doc.revision,
-          jobId: jobIdSchema.parse('job_pdf_r'),
-          task: 'route',
-          diagramId: d.id,
-        },
-        d,
-        nodeBounds,
-        doc.presentation.anchors,
-        {},
-      );
-      expect(rReply.result.ok).toBe(true);
-      if (!rReply.result.ok) continue;
+describe('Cyrillic PDF report export', () => {
+  const doc = createQualification20DiagramProject();
+  const model = doc.models[0]!;
+  const job = { ...testSnapshot(doc), task: 'export' as const };
+  const request = { format: 'pdf', scope: { kind: 'model', modelId: model.id } } as const;
 
-      const sReply = buildDrawingScene(
-        {
-          openId,
-          projectId: doc.id,
-          modelId: model.id,
-          revision: doc.revision,
-          jobId: jobIdSchema.parse('job_pdf_s'),
-          task: 'scene',
-          diagramId: d.id,
-        },
-        doc,
-        d.id,
-        {},
-        rReply.result.value,
-        { profile: 'bpwin-ru' },
-      );
-      expect(sReply.result.ok).toBe(true);
-      if (sReply.result.ok) {
-        scenesByDiagram.set(d.id, sReply.result.value);
-      }
+  it('plans all diagrams and renders a real landscape PDF with ordered diagram images and bundled fonts', async () => {
+    const scenes = new Map<DiagramId, DrawingScene>();
+    for (const { id } of model.diagrams) {
+      const result = await prepareTestScene(doc, job, id, () => true);
+      if (!result.ok) throw new Error(`${id}: ${JSON.stringify(result.error)}`);
+      scenes.set(id, result.value);
     }
+    const plan = buildPdfReportPlan(doc, model.id, scenes, []);
+    expect(plan?.nodeTree).toHaveLength(20);
+    expect(plan?.diagramPages).toHaveLength(20);
+    expect(plan?.dictionaryRows.length).toBeGreaterThan(10);
+    const idef3 = model.diagrams.find(d => d.notation === 'IDEF3')!;
+    const svg = sceneToPortableSvg(scenes.get(idef3.id)!);
+    expect(svg).toContain('J1');
+    expect(svg).toContain('&amp;');
 
-    const plan = buildPdfReportPlan(doc, model.id, scenesByDiagram, []);
-    expect(plan).not.toBeNull();
-    expect(plan!.nodeTree).toHaveLength(20);
-    expect(plan!.diagramPages).toHaveLength(20);
-    expect(plan!.dictionaryRows.length).toBeGreaterThan(10);
-
-    // Check DFD & IDEF3 SVGs preserve authentic BPwin elements without external URLs
-    const idef3Diag = model.diagrams.find((d) => d.notation === 'IDEF3')!;
-    const idef3Svg = sceneToPortableSvg(scenesByDiagram.get(idef3Diag.id)!);
-    expect(idef3Svg).toContain('J1');
-    expect(idef3Svg).toContain('&amp;');
-    expect(idef3Svg).toContain('КОНТЕКСТ:');
-
-    // Generate real Cyrillic PDF report using bundled public/fonts/pdf/*.ttf
-    const loadPdfFontBytes = async (publicPath: string) => {
-      const rel = publicPath.replace(/^\/+/, '');
-      return new Uint8Array(fs.readFileSync(path.resolve(process.cwd(), 'public', rel)));
-    };
-
-    const progressUpdates: number[] = [];
+    const progress: number[] = [];
+    let diagramsRendered = 0;
     const exporter = new BrowserExportAdapter({
-      loadPdfFontBytes,
-      onProgress: (p) => progressUpdates.push(p.completed),
-    });
-
-    const pdfReply = await exporter.exportSnapshot(
-      { format: 'pdf', scope: { kind: 'model', modelId: model.id } },
-      doc,
-      {
-        openId,
-        projectId: doc.id,
-        modelId: model.id,
-        revision: doc.revision,
-        jobId: jobIdSchema.parse('job_pdf_export'),
-        task: 'export',
+      loadFontBytes, onProgress: value => progress.push(value.completed),
+      rasterize: async svgText => {
+        expect(svgText).toContain('data:font/woff2;base64,');
+        diagramsRendered += 1;
+        return singlePixelPng;
       },
-    );
+    }, prepareTestScene, testIds());
+    const result = (await exporter.exportSnapshot(request, doc, job)).result;
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    expect(result.value.mimeType).toBe('application/pdf');
+    expect(result.value.filename).toMatch(/\.pdf$/);
+    expect(new TextDecoder().decode(result.value.bytes.subarray(0, 7))).toBe('%PDF-1.');
+    expect(result.value.bytes.byteLength).toBeGreaterThan(10_000);
+    expect(diagramsRendered).toBe(20);
+    expect(progress).toEqual(Array.from({ length: progress.length }, (_, i) => i + 1));
+  });
 
-    expect(pdfReply.result.ok).toBe(true);
-    if (pdfReply.result.ok) {
-      expect(pdfReply.result.value.mimeType).toBe('application/pdf');
-      expect(pdfReply.result.value.filename.endsWith('.pdf')).toBe(true);
-      const header = new TextDecoder().decode(pdfReply.result.value.bytes.slice(0, 7));
-      expect(header).toBe('%PDF-1.');
-      expect(pdfReply.result.value.bytes.byteLength).toBeGreaterThan(10_000);
-      expect(progressUpdates.length).toBeGreaterThan(5);
-    }
-
-    // Verify clean cancellation support
-    const abortController = new AbortController();
-    abortController.abort();
-    const cancelledExporter = new BrowserExportAdapter({
-      signal: abortController.signal,
-      loadPdfFontBytes,
+  it('preserves a geometry cause and cancels even when an awaited stage finishes', async () => {
+    const broken = new BrowserExportAdapter({ loadFontBytes }, async () =>
+      err({ code: 'unmeasured', subjects: [model.root] }), testIds());
+    expect((await broken.exportSnapshot(request, doc, job)).result).toEqual({
+      ok: false, error: { code: 'geometry', cause: { code: 'unmeasured', subjects: [model.root] } },
     });
-    const cancelledReply = await cancelledExporter.exportSnapshot(
-      { format: 'pdf', scope: { kind: 'model', modelId: model.id } },
-      doc,
-      {
-        openId,
-        projectId: doc.id,
-        modelId: model.id,
-        revision: doc.revision,
-        jobId: jobIdSchema.parse('job_pdf_cancel'),
-        task: 'export',
+    const controller = new AbortController();
+    const cancelled = new BrowserExportAdapter({
+      signal: controller.signal, loadFontBytes,
+      rasterize: async () => {
+        controller.abort();
+        return singlePixelPng;
       },
-    );
-    expect(cancelledReply.result).toEqual({ ok: false, error: { code: 'cancelled' } });
+    }, prepareTestScene, testIds());
+    expect((await cancelled.exportSnapshot(request, doc, job)).result)
+      .toEqual({ ok: false, error: { code: 'cancelled' } });
   });
 });

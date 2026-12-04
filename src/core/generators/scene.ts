@@ -1,27 +1,23 @@
 import { findBestLabelPosition } from '@/core/layout/bounds';
-import type { MeasuredTextByKey, SymbolCatalog } from '@/core/ports';
+import { hasCompleteRouteBatch, isOrthogonalPath, type GeometryFault } from '@/core/ports/geometry';
+import type { MeasuredText, TextSpec } from '@/core/ports/measurement';
+import type { DrawingScene, Primitive, ResolvedStyle, SceneReply, SceneRequest, SymbolShape } from '@/core/ports/scene';
 import {
   deriveDisplayCodes,
   err,
   ok,
   type Diagram,
   type DiagramId,
-  type DrawingScene,
   type Endpoint,
-  type GeometryError,
-  type Job,
-  type JobReply,
   type JunctionOp,
   type LifecycleStatus,
   type Node,
   type NodeId,
   type Point,
-  type Primitive,
   type ProcessModel,
   type ProjectDocument,
   type Rect,
-  type ResolvedStyle,
-  type RoutePaths,
+  type Result,
   type Side,
 } from '@/core/schema';
 
@@ -149,11 +145,11 @@ function pointsToRoundedSvgPath(points: readonly Point[], cornerRadius = 6): str
   if (points.length === 0) return '';
   if (points.length === 2 || cornerRadius <= 0) {
     return points
-      .map((pt, index) => `${index === 0 ? 'M' : 'L'} ${Math.round(pt.x)} ${Math.round(pt.y)}`)
+      .map((pt, index) => `${index === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`)
       .join(' ');
   }
 
-  const parts: string[] = [`M ${Math.round(points[0]!.x)} ${Math.round(points[0]!.y)}`];
+  const parts: string[] = [`M ${points[0]!.x} ${points[0]!.y}`];
   for (let i = 1; i < points.length - 1; i += 1) {
     const prev = points[i - 1]!;
     const curr = points[i]!;
@@ -162,40 +158,18 @@ function pointsToRoundedSvgPath(points: readonly Point[], cornerRadius = 6): str
     const len2 = Math.hypot(next.x - curr.x, next.y - curr.y);
     const r = Math.min(cornerRadius, len1 * 0.4, len2 * 0.4);
     if (r < 2) {
-      parts.push(`L ${Math.round(curr.x)} ${Math.round(curr.y)}`);
+      parts.push(`L ${curr.x} ${curr.y}`);
       continue;
     }
     const ax = curr.x - ((curr.x - prev.x) / len1) * r;
     const ay = curr.y - ((curr.y - prev.y) / len1) * r;
     const bx = curr.x + ((next.x - curr.x) / len2) * r;
     const by = curr.y + ((next.y - curr.y) / len2) * r;
-    parts.push(`L ${Math.round(ax)} ${Math.round(ay)} Q ${Math.round(curr.x)} ${Math.round(curr.y)} ${Math.round(bx)} ${Math.round(by)}`);
+    parts.push(`L ${ax} ${ay} Q ${curr.x} ${curr.y} ${bx} ${by}`);
   }
   const last = points[points.length - 1]!;
-  parts.push(`L ${Math.round(last.x)} ${Math.round(last.y)}`);
+  parts.push(`L ${last.x} ${last.y}`);
   return parts.join(' ');
-}
-
-function buildArrowheadPath(prev: Point, tip: Point, size = 7, pullBack = 0): string {
-  const dx = tip.x - prev.x;
-  const dy = tip.y - prev.y;
-  const len = Math.hypot(dx, dy);
-  if (len < 0.001) return '';
-  const ux = dx / len;
-  const uy = dy / len;
-  const px = -uy;
-  const py = ux;
-
-  const actualTipX = tip.x - ux * pullBack;
-  const actualTipY = tip.y - uy * pullBack;
-  const baseX = actualTipX - ux * size;
-  const baseY = actualTipY - uy * size;
-  const leftX = baseX + px * (size * 0.52);
-  const leftY = baseY + py * (size * 0.52);
-  const rightX = baseX - px * (size * 0.52);
-  const rightY = baseY - py * (size * 0.52);
-
-  return `M ${Math.round(actualTipX)} ${Math.round(actualTipY)} L ${Math.round(leftX)} ${Math.round(leftY)} L ${Math.round(rightX)} ${Math.round(rightY)} Z`;
 }
 
 function buildTunnelParenthesesPaths(pt: Point, side: Side | null): [string, string] {
@@ -217,32 +191,7 @@ function buildTunnelParenthesesPaths(pt: Point, side: Side | null): [string, str
   ];
 }
 
-function wrapTextLines(text: string, maxWidthPx: number, approxCharWidth = 6.6): string[] {
-  const clean = text.trim();
-  if (!clean) return [''];
-  const maxChars = Math.max(8, Math.floor(maxWidthPx / approxCharWidth));
-  const words = clean.split(/\s+/);
-  const lines: string[] = [];
-  let current = '';
-
-  for (const word of words) {
-    if (!current) {
-      current = word;
-    } else if (current.length + 1 + word.length <= maxChars) {
-      current = `${current} ${word}`;
-    } else {
-      lines.push(current);
-      current = word;
-    }
-    if (lines.length >= 4) break;
-  }
-  if (current && lines.length < 4) {
-    lines.push(current);
-  }
-  return lines;
-}
-
-function nodeTitle(node: Node, diagram: Diagram, conceptNames: Map<string, string>): string {
+export function nodeTitle(node: Node, diagram: Diagram, conceptNames: Map<string, string>): string {
   switch (node.kind) {
     case 'activity':
     case 'process':
@@ -384,7 +333,7 @@ function emitKitFramePrimitives(
       layer: 'frame',
       kind: 'text',
       baseline: { x: m + 6, y: m + 34 },
-      text: frame.usedAt.slice(0, 12),
+      text: frame.usedAt,
       font: 'plex-mono-regular',
       bounds: { x: m + 4, y: m + 20, width: 66, height: 16 },
       style: TEXT_CODE,
@@ -412,7 +361,7 @@ function emitKitFramePrimitives(
       layer: 'frame',
       kind: 'text',
       baseline: { x: xUsed + 6, y: m + 31 },
-      text: `${projectLabel}: ${(model.title || frame?.title || '').slice(0, 42)}`,
+      text: `${projectLabel}: ${(model.title || frame?.title || '')}`,
       font: 'inter-regular',
       bounds: { x: xUsed + 6, y: m + 18, width: 320, height: 15 },
       style: TEXT_BODY,
@@ -574,7 +523,7 @@ function emitKitFramePrimitives(
       layer: 'frame',
       kind: 'text',
       baseline: { x: xFooterTitle + 96, y: footerTop + 28 },
-      text: titleStr.slice(0, 56),
+      text: titleStr,
       font: 'inter-semibold',
       bounds: { x: xFooterTitle + 92, y: footerTop + 12, width: xFooterNum - xFooterTitle - 96, height: 20 },
       style: TEXT_BODY,
@@ -606,7 +555,7 @@ function emitKitFramePrimitives(
         layer: 'frame',
         kind: 'text',
         baseline: { x: m + 16, y: footerTop - 26 },
-        text: `Цель: ${model.purpose.slice(0, 96)}`,
+        text: `Цель: ${model.purpose}`,
         font: 'inter-regular',
         bounds: { x: m + 16, y: footerTop - 38, width: 640, height: 14 },
         style: TEXT_SUBTLE,
@@ -617,7 +566,7 @@ function emitKitFramePrimitives(
         layer: 'frame',
         kind: 'text',
         baseline: { x: m + 16, y: footerTop - 10 },
-        text: `Точка зрения: ${model.viewpoint.slice(0, 88)}`,
+        text: `Точка зрения: ${model.viewpoint}`,
         font: 'inter-regular',
         bounds: { x: m + 16, y: footerTop - 22, width: 520, height: 14 },
         style: TEXT_SUBTLE,
@@ -627,7 +576,7 @@ function emitKitFramePrimitives(
 }
 
 function emitNodePrimitives(
-  items: Primitive[],
+  items: SceneDraftItem[],
   node: Node,
   bounds: Rect,
   label: string,
@@ -636,24 +585,19 @@ function emitNodePrimitives(
   isDuplicateActor: boolean,
   nodeCodeMap: ReadonlyMap<NodeId, string>,
   diagramCodeMap: ReadonlyMap<DiagramId, string>,
+  outline: SymbolShape,
 ): void {
   const { x, y, width, height } = bounds;
 
   if (node.kind === 'junction') {
-    const jW = Math.min(34, width);
-    const jH = Math.min(44, height);
-    const jx = Math.round(x + (width - jW) / 2);
-    const jy = Math.round(y + (height - jH) / 2);
+    // The outline must meet the route anchors on the committed node rectangle.
+    const jW = width;
+    const jH = height;
+    const jx = x;
+    const jy = y;
     const sync = isSynchronousJunction(node.op);
 
-    items.push({
-      subject: node.id,
-      layer: 'diagram',
-      kind: 'rect',
-      bounds: { x: jx, y: jy, width: jW, height: jH },
-      radius: 3,
-      style: JUNCTION_STROKE,
-    });
+    emitOutline(items, node, outline, { x: jx, y: jy, width: jW, height: jH }, JUNCTION_STROKE);
 
     const barPaths = sync
       ? `M ${jx + 5} ${jy + 4} L ${jx + 5} ${jy + jH - 4} M ${jx + 9} ${jy + 4} L ${jx + 9} ${jy + jH - 4}`
@@ -704,15 +648,8 @@ function emitNodePrimitives(
     style: NODE_SHADOW,
   });
 
+  emitOutline(items, node, outline, bounds, NODE_STROKE);
   if (node.kind === 'activity') {
-    items.push({
-      subject: node.id,
-      layer: 'diagram',
-      kind: 'rect',
-      bounds,
-      radius: 1,
-      style: NODE_STROKE,
-    });
     if (!isDecomposed) {
       // Top-left leaf corner diagonal mark
       items.push({
@@ -724,14 +661,6 @@ function emitNodePrimitives(
       });
     }
   } else if (node.kind === 'process') {
-    items.push({
-      subject: node.id,
-      layer: 'diagram',
-      kind: 'rect',
-      bounds,
-      radius: 12,
-      style: NODE_STROKE,
-    });
     items.push({
       subject: node.id,
       layer: 'diagram',
@@ -752,14 +681,6 @@ function emitNodePrimitives(
       });
     }
   } else if (node.kind === 'external') {
-    items.push({
-      subject: node.id,
-      layer: 'diagram',
-      kind: 'rect',
-      bounds,
-      radius: 0,
-      style: NODE_STROKE,
-    });
     // Heavy top + left Gane & Sarson shadow border
     items.push({
       subject: node.id,
@@ -790,22 +711,9 @@ function emitNodePrimitives(
       });
     }
   } else if (node.kind === 'store') {
-    // Filled white backing without right border + open-right U-path + left D1 compartment
     items.push({
-      subject: node.id,
-      layer: 'diagram',
-      kind: 'rect',
-      bounds,
-      radius: 0,
-      style: { fill: '#FFFFFF', stroke: null, lineWidth: 0, dash: [], textSize: 12 },
-    });
-    const idSplitX = x + 32;
-    items.push({
-      subject: node.id,
-      layer: 'diagram',
-      kind: 'path',
-      d: `M ${x + width} ${y} L ${x} ${y} L ${x} ${y + height} L ${x + width} ${y + height} M ${idSplitX} ${y} L ${idSplitX} ${y + height}`,
-      style: { ...NODE_STROKE, fill: null },
+      subject: node.id, layer: 'diagram', kind: 'path',
+      d: `M ${x + 32} ${y} L ${x + 32} ${y + height}`, style: DIVIDER_LINE,
     });
     if (isDuplicateActor) {
       items.push({
@@ -829,14 +737,6 @@ function emitNodePrimitives(
       });
     }
   } else if (node.kind === 'uow') {
-    items.push({
-      subject: node.id,
-      layer: 'diagram',
-      kind: 'rect',
-      bounds,
-      radius: 1,
-      style: NODE_STROKE,
-    });
     const footerY = y + height - 22;
     const splitX = x + 40;
     items.push({
@@ -864,21 +764,13 @@ function emitNodePrimitives(
         layer: 'diagram',
         kind: 'text',
         baseline: { x: splitX + 6, y: y + height - 6 },
-        text: node.context.slice(0, 22),
+        text: node.context,
         font: 'plex-mono-regular',
         bounds: { x: splitX + 4, y: footerY + 2, width: Math.max(20, width - 48), height: 16 },
         style: TEXT_SUBTLE,
       });
     }
   } else if (node.kind === 'referent') {
-    items.push({
-      subject: node.id,
-      layer: 'diagram',
-      kind: 'rect',
-      bounds,
-      radius: 1,
-      style: NODE_STROKE,
-    });
     const barY = y + height - 20;
     items.push({
       subject: node.id,
@@ -900,7 +792,7 @@ function emitNodePrimitives(
       layer: 'diagram',
       kind: 'text',
       baseline: { x: x + 12, y: y + height - 5 },
-      text: targetLabel.slice(0, 24),
+      text: targetLabel,
       font: 'plex-mono-regular',
       bounds: { x: x + 10, y: barY + 2, width: width - 16, height: 14 },
       style: 'unresolved' in node.target ? { ...TEXT_SUBTLE, fill: '#B45309' } : TEXT_SUBTLE,
@@ -912,22 +804,17 @@ function emitNodePrimitives(
   const topOffset = node.kind === 'process' ? 36 : 16;
   const bottomReserve = node.kind === 'uow' || node.kind === 'referent' ? 24 : 20;
   const usableW = Math.max(28, width - leftPad - 10);
-  const lines = wrapTextLines(label, usableW);
-  const lineStep = 14;
-  const availH = Math.max(20, height - topOffset - bottomReserve);
-  const startY = y + topOffset + Math.max(0, Math.round((availH - lines.length * lineStep) / 2)) + 10;
-
-  lines.forEach((line, idx) => {
-    items.push({
-      subject: node.id,
-      layer: 'diagram',
-      kind: 'text',
-      baseline: { x: x + leftPad, y: startY + idx * lineStep },
-      text: line,
-      font: 'inter-regular',
-      bounds: { x: x + leftPad, y: startY + idx * lineStep - 11, width: usableW, height: 14 },
-      style: TEXT_BODY,
-    });
+  items.push({
+    subject: node.id,
+    layer: 'diagram',
+    kind: 'text',
+    baseline: { x: x + leftPad, y: y + topOffset },
+    text: label,
+    font: 'inter-regular',
+    bounds: { x: x + leftPad, y: y + topOffset, width: usableW, height: Math.max(20, height - topOffset - bottomReserve) },
+    style: TEXT_BODY,
+    wrap: usableW,
+    centerVertically: true,
   });
 
   if (node.kind === 'activity' && code) {
@@ -947,19 +834,43 @@ function emitNodePrimitives(
 /**
  * Pure scene builder producing deterministic BPwin-authentic primitives for display & SVG/PNG/PDF export.
  */
-export function buildDrawingScene(
-  job: Job,
-  frozenDoc: ProjectDocument,
-  diagramId: DiagramId,
-  _measurements: MeasuredTextByKey,
-  routes: RoutePaths,
-  _symbols: SymbolCatalog,
-): JobReply<DrawingScene, GeometryError> {
-  const model = frozenDoc.models[0];
-  const diagram = model?.diagrams.find((d) => d.id === diagramId);
-  if (!model || !diagram) {
-    return { job, result: err({ code: 'unroutable', subjects: [diagramId] }) };
+type SceneDraftItem = Primitive & { extent?: Rect; wrap?: number; centerVertically?: boolean };
+type SceneDraft = { bounds: Rect | null; items: SceneDraftItem[] };
+type SceneInputs = Omit<SceneRequest, 'measurements'>;
+
+function symbolStyle(style: ResolvedStyle, paint: SymbolShape['paths'][number]['paint']): ResolvedStyle {
+  return { ...style, fill: paint === 'stroke' ? null : style.fill, stroke: paint === 'fill' ? null : style.stroke };
+}
+
+function emitOutline(items: SceneDraftItem[], node: Node, shape: SymbolShape, bounds: Rect, style: ResolvedStyle) {
+  const sx = bounds.width / shape.viewBox.width;
+  const sy = bounds.height / shape.viewBox.height;
+  for (const { d, paint } of shape.paths) {
+    items.push({
+      subject: node.id, layer: 'diagram', kind: 'path', d, extent: bounds,
+      transform: [sx, 0, 0, sy, bounds.x - shape.viewBox.x * sx, bounds.y - shape.viewBox.y * sy],
+      style: symbolStyle(style, paint),
+    });
   }
+}
+
+function draftScene({ job, frozenDoc, routes, symbols }: SceneInputs): SceneDraft | GeometryFault {
+  const { diagramId } = job;
+  const model = frozenDoc.models.find(candidate => candidate.id === job.modelId);
+  const diagram = model?.diagrams.find(candidate => candidate.id === diagramId);
+  if (!model || !diagram || job.projectId !== frozenDoc.id || job.revision !== frozenDoc.revision) {
+    return { code: 'unroutable', subjects: [diagramId] };
+  }
+  if (!hasCompleteRouteBatch(diagram.relations.map(relation => ({ relationId: relation.id })), routes)) {
+    return { code: 'unroutable', subjects: [diagramId] };
+  }
+  for (const relation of diagram.relations) {
+    const route = routes[relation.id]!;
+    if (!route.ok) return route.error;
+    if (!isOrthogonalPath(route.value)) return { code: 'unroutable', subjects: [relation.id] };
+  }
+  const missing = diagram.nodes.filter(node => !frozenDoc.presentation.nodes[node.id]?.bounds);
+  if (missing.length) return { code: 'unmeasured', subjects: missing.map(node => node.id) };
 
   const page = frozenDoc.presentation.pages[diagramId];
   const pageBounds: Rect = page?.bounds ?? { x: 0, y: 0, width: 1020, height: 640 };
@@ -980,7 +891,7 @@ export function buildDrawingScene(
     }
   }
 
-  const items: Primitive[] = [];
+  const items: SceneDraftItem[] = [];
 
   if (page?.showFrame !== false) {
     emitKitFramePrimitives(items, pageBounds, model, diagram, diagramCode, frozenDoc, codes);
@@ -990,7 +901,7 @@ export function buildDrawingScene(
   const nodeObstacles: Rect[] = [];
   for (const node of diagram.nodes) {
     const nodePres = frozenDoc.presentation.nodes[node.id];
-    const bounds = nodePres?.bounds ?? { x: 100, y: 120, width: 180, height: 90 };
+    const bounds = nodePres!.bounds;
     nodeObstacles.push(bounds);
     const label = nodeTitle(node, diagram, conceptNames);
     const code = codes.nodeCodes.get(node.id) ?? '';
@@ -1004,6 +915,7 @@ export function buildDrawingScene(
       codes.duplicateActorNodes.has(node.id),
       codes.nodeCodes,
       codes.diagramCodes,
+      symbols.nodes[node.kind],
     );
   }
 
@@ -1070,7 +982,7 @@ export function buildDrawingScene(
         subject: v.id,
         layer: 'diagram',
         kind: 'path',
-        d: `M ${Math.round(pt.x - 3)} ${Math.round(pt.y)} a 3 3 0 1 0 6 0 a 3 3 0 1 0 -6 0`,
+        d: `M ${Math.round(pt.x - 3)} ${pt.y} a 3 3 0 1 0 6 0 a 3 3 0 1 0 -6 0`,
         style: { fill: '#0F172A', stroke: '#0F172A', lineWidth: 1, dash: [], textSize: 10 },
       });
     }
@@ -1091,30 +1003,25 @@ export function buildDrawingScene(
       style,
     });
 
-    const prev = pts[pts.length - 2]!;
-    const tip = pts[pts.length - 1]!;
-    if (rel.kind !== 'relational') {
-      const arrowD = buildArrowheadPath(prev, tip, 7, 0);
-      if (arrowD) {
+    const tip = pts.at(-1)!;
+    const prev = pts.findLast(point => point.x !== tip.x || point.y !== tip.y);
+    const marker = symbols.markers[rel.kind];
+    if (prev && marker) {
+      const dx = Math.sign(tip.x - prev.x);
+      const dy = Math.sign(tip.y - prev.y);
+      const { x, y, width, height } = marker.viewBox;
+      const corners = [[x, y], [x + width, y], [x, y + height], [x + width, y + height]].map(([px, py]) =>
+        ({ x: tip.x + dx * px! - dy * py!, y: tip.y + dy * px! + dx * py! }));
+      const minX = Math.min(...corners.map(point => point.x));
+      const minY = Math.min(...corners.map(point => point.y));
+      const extent = { x: minX, y: minY, width: Math.max(...corners.map(point => point.x)) - minX,
+        height: Math.max(...corners.map(point => point.y)) - minY };
+      for (const { d, paint } of marker.paths) {
         items.push({
-          subject: rel.id,
-          layer: 'diagram',
-          kind: 'path',
-          d: arrowD,
-          style: { ...style, fill: style.stroke },
+          subject: rel.id, layer: 'diagram', kind: 'path', d, extent,
+          transform: [dx, dy, -dy, dx, tip.x, tip.y],
+          style: symbolStyle({ ...style, fill: style.stroke }, paint),
         });
-      }
-      if (rel.kind === 'objectFlow') {
-        const arrow2 = buildArrowheadPath(prev, tip, 7, 7);
-        if (arrow2) {
-          items.push({
-            subject: rel.id,
-            layer: 'diagram',
-            kind: 'path',
-            d: arrow2,
-            style: { ...style, fill: style.stroke },
-          });
-        }
       }
     }
 
@@ -1143,7 +1050,7 @@ export function buildDrawingScene(
         layer: 'diagram',
         kind: 'text',
         baseline: { x: Math.max(20, pos.anchor.x - 42), y: pos.anchor.y },
-        text: label.slice(0, 44),
+        text: label,
         font: 'inter-regular',
         bounds: { x: Math.max(20, pos.anchor.x - 42), y: pos.anchor.y - 12, width: 170, height: 15 },
         style: TEXT_CODE,
@@ -1151,15 +1058,95 @@ export function buildDrawingScene(
     }
   }
 
-  return {
-    job,
-    result: ok({
-      diagramId,
-      revision: frozenDoc.revision,
-      bounds: pageBounds,
-      items,
-    }),
-  };
+  return { bounds: page?.showFrame !== false ? pageBounds : null, items };
+}
+
+function specFor(item: Extract<SceneDraftItem, { kind: 'text' }>): TextSpec {
+  return { text: item.text, font: item.font, textSize: item.style.textSize,
+    lineHeight: item.centerVertically ? 14 : item.style.textSize * 1.25,
+    maxWidth: item.wrap ?? null };
+}
+
+export function textSpecKey(spec: TextSpec): string {
+  return JSON.stringify([spec.text, spec.font, spec.textSize, spec.lineHeight, spec.maxWidth]);
+}
+
+export function sceneTextSpecs(request: SceneInputs): Result<TextSpec[], GeometryFault> {
+  const draft = draftScene(request);
+  if ('code' in draft) return err(draft);
+  const specs = new Map<string, TextSpec>();
+  for (const item of draft.items) {
+    if (item.kind !== 'text') continue;
+    const spec = specFor(item);
+    specs.set(textSpecKey(spec), spec);
+  }
+  return ok([...specs.values()]);
+}
+
+function paintBounds(item: SceneDraftItem): Rect | null {
+  if (item.kind !== 'path') return item.bounds;
+  if (item.extent) return item.extent;
+  if (item.d.includes(' a ')) {
+    const [x = 0, y = 0, r = 0] = item.d.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+    return { x, y: y - r, width: 2 * r, height: 2 * r };
+  }
+  // Untransformed builder paths consist of absolute M/L/Q points, including control points.
+  const values = (item.d.match(/-?(?:\d*\.)?\d+(?:e[+-]?\d+)?/gi) ?? []).map(Number);
+  const xs = values.filter((_, index) => index % 2 === 0);
+  const ys = values.filter((_, index) => index % 2 === 1);
+  if (!xs.length || !ys.length) return null;
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
+function unionBounds(a: Rect | null, b: Rect, margin: number): Rect {
+  const x = Math.min(a?.x ?? Infinity, b.x - margin);
+  const y = Math.min(a?.y ?? Infinity, b.y - margin);
+  const right = Math.max(a ? a.x + a.width : -Infinity, b.x + b.width + margin);
+  const bottom = Math.max(a ? a.y + a.height : -Infinity, b.y + b.height + margin);
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+export function buildDrawingScene(request: SceneRequest): SceneReply {
+  const { job } = request;
+  const draft = draftScene(request);
+  if ('code' in draft) return { job, result: err(draft) };
+  const measurementBySpec = new Map<string, MeasuredText['metrics']>(
+    request.measurements.map(({ spec, metrics }) => [textSpecKey(spec), metrics]),
+  );
+  const items: Primitive[] = [];
+  let bounds = draft.bounds;
+  for (const item of draft.items) {
+    if (item.kind !== 'text') {
+      const { extent, ...primitive } = item;
+      void extent;
+      items.push(primitive);
+      const rect = paintBounds(item);
+      if (rect) bounds = unionBounds(bounds, rect, item.style.stroke ? item.style.lineWidth / 2 : 0);
+      continue;
+    }
+    const { wrap, centerVertically, ...primitive } = item;
+    void wrap;
+    const metrics = measurementBySpec.get(textSpecKey(specFor(item)));
+    if (!metrics?.lines.length) {
+      return { job, result: err({ code: 'unmeasured', subjects: [item.subject ?? job.diagramId] }) };
+    }
+    const x = item.baseline.x;
+    const y = centerVertically
+      ? item.bounds.y + Math.max(0, (item.bounds.height - metrics.height) / 2)
+      : item.baseline.y - metrics.lines[0]!.baseline.y;
+    for (const line of metrics.lines) {
+      if (!line.inkBounds) continue;
+      const ink = { ...line.inkBounds, x: x + line.inkBounds.x, y: y + line.inkBounds.y };
+      items.push({ ...primitive, text: line.text, baseline: { x: x + line.baseline.x, y: y + line.baseline.y }, bounds: ink });
+      bounds = unionBounds(bounds, ink, 0);
+    }
+  }
+  return { job, result: ok({
+    diagramId: job.diagramId, revision: job.revision,
+    bounds: bounds ?? { x: 0, y: 0, width: 1, height: 1 }, items,
+  }) };
 }
 
 function endpointSide(at: Endpoint): Side | null {
@@ -1182,21 +1169,21 @@ function resolveCssFont(fontKey: 'inter-regular' | 'inter-semibold' | 'plex-mono
 } {
   switch (fontKey) {
     case 'inter-regular':
-      return { family: 'Inter, system-ui, sans-serif', weight: 400 };
+      return { family: 'Inter', weight: 400 };
     case 'inter-semibold':
-      return { family: 'Inter, system-ui, sans-serif', weight: 600 };
+      return { family: 'Inter', weight: 600 };
     case 'plex-mono-regular':
-      return { family: 'IBM Plex Mono, monospace', weight: 400 };
+      return { family: 'IBM Plex Mono', weight: 400 };
   }
 }
 
 /**
  * Serializes a pure DrawingScene to standalone portable SVG without foreignObject or external URLs.
  */
-export function sceneToPortableSvg(scene: DrawingScene): string {
-  const { width, height } = scene.bounds;
+export function sceneToPortableSvg(scene: DrawingScene, fontCss = ''): string {
+  const { x, y, width, height } = scene.bounds;
   const elements: string[] = [
-    `<rect x="0" y="0" width="${width}" height="${height}" fill="#FFFFFF" />`,
+    `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="#FFFFFF" />`,
   ];
 
   for (const item of scene.items) {
@@ -1208,23 +1195,24 @@ export function sceneToPortableSvg(scene: DrawingScene): string {
     if (item.kind === 'rect') {
       const rx = item.radius > 0 ? ` rx="${item.radius}" ry="${item.radius}"` : '';
       elements.push(
-        `<rect x="${Math.round(item.bounds.x)}" y="${Math.round(item.bounds.y)}" width="${Math.round(item.bounds.width)}" height="${Math.round(item.bounds.height)}"${rx} fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr} />`,
+        `<rect x="${item.bounds.x}" y="${item.bounds.y}" width="${item.bounds.width}" height="${item.bounds.height}"${rx} fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr} />`,
       );
     } else if (item.kind === 'path') {
       elements.push(
-        `<path d="${escapeXml(item.d)}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr} />`,
+        `<path d="${escapeXml(item.d)}"${item.transform ? ` transform="matrix(${item.transform.join(' ')})" vector-effect="non-scaling-stroke"` : ''} fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr} />`,
       );
     } else {
       const { family, weight } = resolveCssFont(item.font);
       elements.push(
-        `<text x="${Math.round(item.baseline.x)}" y="${Math.round(item.baseline.y)}" fill="${fill}" font-family="${escapeXml(family)}" font-weight="${weight}" font-size="${item.style.textSize}">${escapeXml(item.text)}</text>`,
+        `<text x="${item.baseline.x}" y="${item.baseline.y}" xml:space="preserve" fill="${fill}" font-family="${escapeXml(family)}" font-weight="${weight}" font-size="${item.style.textSize}">${escapeXml(item.text)}</text>`,
       );
     }
   }
 
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${x} ${y} ${width} ${height}">`,
+    ...(fontCss ? [`<style>${escapeXml(fontCss)}</style>`] : []),
     ...elements,
     `</svg>`,
   ].join('\n');

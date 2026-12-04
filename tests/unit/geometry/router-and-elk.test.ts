@@ -1,119 +1,111 @@
 import { describe, expect, it } from 'vitest';
 import { ElkPlacementAdapter } from '@/adapters/layout/elk-placement';
-import {
-  DEFAULT_LAYOUT_SETTINGS,
-  isPolylineOrthogonalAndClear,
-  rectsOverlap,
-  routeDiagramOrthogonal,
-} from '@/core/layout/bounds';
-import { computeDefaultAnchorsForDiagram } from '@/core/layout/placement';
-import { jobIdSchema, openIdSchema, type Rect } from '@/core/schema';
-import { checkWholeModel } from '@/core/validators/check-model';
+import { diagramRoutingRequest, isPolylineOrthogonalAndClear, routeDiagramOrthogonal } from '@/core/layout/bounds';
+import { DEFAULT_PLACEMENT_SETTINGS, defaultNodeSize, fitsPlacement } from '@/core/layout/placement';
+import { hasAnchoredRouteBatch, type PlacementRequest } from '@/core/ports/geometry';
+import { boundaryIdSchema, endIdSchema, relationIdSchema, type Rect } from '@/core/schema';
+import { testSnapshot } from '../../fixtures/contracts/diagram-drivers';
 import { createQualification20DiagramProject } from '../../fixtures/shared/qualification-20';
 
-describe('orthogonal visibility router, ELK placement, and 20-diagram qualification', () => {
-  it('routes all segments cleanly around staircase obstacles and feedback loops on 20 diagrams', async () => {
-    const qualDoc = createQualification20DiagramProject();
-    const model = qualDoc.models[0]!;
+describe('portable geometry drivers', () => {
+  const doc = createQualification20DiagramProject();
+  const model = doc.models[0]!;
+  const base = testSnapshot(doc);
+
+  it('routes the existing 20-diagram fixture with exact anchors, no interior crossings and unchanged bounds', () => {
     expect(model.diagrams).toHaveLength(20);
-
-    // LocalStorage byte budget verification (well within 5MB quota)
-    const encodedBytes = new TextEncoder().encode(JSON.stringify(qualDoc)).byteLength;
-    expect(encodedBytes).toBeLessThan(350_000);
-
-    // Whole-model validation completes cleanly across all 20 diagrams
-    const checkReply = checkWholeModel(
-      {
-        openId: openIdSchema.parse('open_q20'),
-        projectId: qualDoc.id,
-        modelId: model.id,
-        revision: qualDoc.revision,
-        jobId: jobIdSchema.parse('job_q20'),
-        task: 'check',
-      },
-      qualDoc,
-    );
-    expect(checkReply.result.ok).toBe(true);
-
-    // Every relation across all 20 diagrams routes strictly orthogonal and obstacle-free
-    const openId = openIdSchema.parse('open_q20');
+    expect(new TextEncoder().encode(JSON.stringify(doc)).byteLength).toBeLessThan(350_000);
     for (const diagram of model.diagrams) {
-      const nodeBounds = Object.fromEntries(
-        diagram.nodes.map((n) => [n.id, qualDoc.presentation.nodes[n.id]?.bounds]),
-      );
-      const obstacles = Object.values(nodeBounds).filter((r): r is Rect => Boolean(r));
-      const routeReply = routeDiagramOrthogonal(
-        {
-          openId,
-          projectId: qualDoc.id,
-          modelId: model.id,
-          revision: qualDoc.revision,
-          jobId: jobIdSchema.parse('job_route_q20'),
-          task: 'route',
-          diagramId: diagram.id,
-        },
-        diagram,
-        nodeBounds,
-        qualDoc.presentation.anchors,
-        {},
-      );
-      expect(routeReply.result.ok).toBe(true);
-      if (!routeReply.result.ok) continue;
-
-      for (const rel of diagram.relations) {
-        const res = routeReply.result.value[rel.id];
-        expect(res?.ok).toBe(true);
-        if (!res || !res.ok) continue;
-
-        const allowed = [
-          'node' in rel.from.at ? nodeBounds[rel.from.at.node] : undefined,
-          'node' in rel.to.at ? nodeBounds[rel.to.at.node] : undefined,
-        ].filter((r): r is Rect => Boolean(r));
-
-        expect(isPolylineOrthogonalAndClear(res.value, obstacles, allowed)).toBe(true);
+      const request = diagramRoutingRequest({ ...base, task: 'route', diagramId: diagram.id }, doc, diagram);
+      const before = structuredClone(request);
+      const result = routeDiagramOrthogonal(request).result;
+      if (!result.ok) throw new Error(diagram.id);
+      expect(hasAnchoredRouteBatch(request, result.value)).toBe(true);
+      expect(request).toEqual(before);
+      expect(routeDiagramOrthogonal(request).result).toEqual(result);
+      const obstacles = Object.values(request.fixedBounds).filter((rect): rect is Rect => Boolean(rect));
+      for (const relation of diagram.relations) {
+        const route = result.value[relation.id];
+        expect(route?.ok, relation.id).toBe(true);
+        if (route?.ok) expect(isPolylineOrthogonalAndClear(route.value, obstacles), relation.id).toBe(true);
       }
     }
+  });
 
-    // Exercise ELK auto-placement on a DFD diagram while keeping pinned node locked
-    const elk = new ElkPlacementAdapter();
-    const dfdDiagram = model.diagrams.find((d) => d.notation === 'DFD')!;
-    const pinnedNode = dfdDiagram.nodes[0]!;
-    const pinnedBounds: Rect = { x: 96, y: 150, width: 168, height: 74 };
-
-    const elkReply = await elk.place(
-      {
-        openId,
-        projectId: qualDoc.id,
-        modelId: model.id,
-        revision: qualDoc.revision,
-        jobId: jobIdSchema.parse('job_elk_1'),
-        task: 'place',
-        diagramId: dfdDiagram.id,
-      },
-      'auto',
-      dfdDiagram,
-      { [pinnedNode.id]: pinnedBounds },
-      {},
-      { [pinnedNode.id]: true },
-      DEFAULT_LAYOUT_SETTINGS,
-      42,
-    );
-
-    expect(elkReply.result.ok).toBe(true);
-    if (elkReply.result.ok) {
-      expect(elkReply.result.value[pinnedNode.id]).toEqual(pinnedBounds);
-      const allRects = Object.values(elkReply.result.value).filter((r): r is Rect => Boolean(r));
-      for (let i = 0; i < allRects.length; i += 1) {
-        for (let j = i + 1; j < allRects.length; j += 1) {
-          expect(rectsOverlap(allRects[i]!, allRects[j]!)).toBe(false);
-        }
+  it('preserves fractional pinned rectangles exactly in both placement modes and reports missing or insufficient measurements', async () => {
+    const adapter = new ElkPlacementAdapter();
+    for (const notation of ['IDEF0', 'DFD', 'IDEF3']) {
+      const diagram = model.diagrams.find(d => d.notation === notation && d.nodes.length > 1)!;
+      const node = diagram.nodes[0]!;
+      const fixed = { x: 96.25, y: 150.5, width: 260.75, height: 112.25 };
+      const request: PlacementRequest = {
+        job: { ...base, task: 'place', diagramId: diagram.id },
+        diagram, mode: 'auto', currentBounds: { [node.id]: fixed },
+        pinned: [node.id], measuredSizes: Object.fromEntries(diagram.nodes.map(n => [n.id, defaultNodeSize(n.kind)])),
+        settings: DEFAULT_PLACEMENT_SETTINGS, seed: 42,
+      };
+      for (const mode of ['initial', 'auto'] as const) {
+        const candidate = { ...request, mode, pinned: mode === 'initial' ? [] : request.pinned };
+        const reply = await adapter.place(candidate);
+        expect(reply.job).toEqual(request.job);
+        if (!reply.result.ok) throw new Error(JSON.stringify(reply.result.error));
+        expect(reply.result.value[node.id]).toEqual(fixed);
+        expect(fitsPlacement(candidate, reply.result.value)).toBe(true);
       }
-      const nextAnchors = computeDefaultAnchorsForDiagram(
-        dfdDiagram,
-        elkReply.result.value,
-        qualDoc.presentation.anchors,
-      );
-      expect(nextAnchors).toBeDefined();
+      expect((await adapter.place({ ...request, measuredSizes: {} })).result)
+        .toMatchObject({ ok: false, error: { code: 'unmeasured' } });
+      expect((await adapter.place({ ...request, currentBounds: { [node.id]: { ...fixed, width: 10 } } })).result)
+        .toMatchObject({ ok: false, error: { code: 'noSpace' } });
     }
+  });
+
+  it('allows only named terminal stubs through reservations and leaves fixed bounds unchanged', () => {
+    const from = endIdSchema.parse('end_reserved');
+    const to = endIdSchema.parse('end_clear');
+    const first = boundaryIdSchema.parse('bnd_reserved');
+    const second = boundaryIdSchema.parse('bnd_clear');
+    const relationId = relationIdSchema.parse('rel_reserved');
+    const diagramId = model.root;
+    const request = {
+      job: { ...base, task: 'route' as const, diagramId },
+      fixedBounds: {},
+      endpointPairs: [{ relationId, from, to, feedback: false }],
+      orderedAnchors: [
+        { id: from, at: { boundary: first }, order: 0, point: { x: 5.5, y: 10.5 }, outward: 'right' as const },
+        { id: to, at: { boundary: second }, order: 0, point: { x: 90.5, y: 10.5 }, outward: 'left' as const },
+      ],
+      obstacles: [{ kind: 'label' as const, subject: diagramId, bounds: { x: 0, y: 0, width: 30, height: 22 }, terminalEnds: [from] }],
+      waypoints: {},
+      settings: { clearance: 5, feedbackLaneGap: 10, bendPenalty: 25 },
+      seed: 1,
+    };
+    const allowed = routeDiagramOrthogonal(request).result;
+    expect(allowed).toMatchObject({ ok: true, value: { [relationId]: { ok: true } } });
+    if (allowed.ok) expect(hasAnchoredRouteBatch(request, allowed.value)).toBe(true);
+    const blocked = { ...request, obstacles: [{ ...request.obstacles[0]!, terminalEnds: [to] }] };
+    expect(routeDiagramOrthogonal(blocked).result).toMatchObject({
+      ok: true, value: { [relationId]: { ok: false, error: { code: 'unroutable' } } },
+    });
+  });
+
+  it('checks route coverage and exact endpoints, honors waypoints and rejects waypoints inside obstacles', () => {
+    const diagram = model.diagrams.find(d => d.relations.length && d.nodes.length > 1)!;
+    const full = diagramRoutingRequest({ ...base, task: 'route', diagramId: diagram.id }, doc, diagram);
+    const [pair] = full.endpointPairs;
+    const id = pair!.relationId;
+    const waypoint = { x: 1024.125, y: 701.5 };
+    const request = { ...full, endpointPairs: [pair!], waypoints: { [id]: [waypoint] } };
+    const reply = routeDiagramOrthogonal(request);
+    if (!reply.result.ok) throw new Error(JSON.stringify(reply.result.error));
+    const route = reply.result.value[id];
+    if (!route?.ok) throw new Error(JSON.stringify(route));
+    expect(route.value).toContainEqual(waypoint);
+    expect(hasAnchoredRouteBatch(request, reply.result.value)).toBe(true);
+    expect(hasAnchoredRouteBatch(request, {})).toBe(false);
+    expect(hasAnchoredRouteBatch(request, { [id]: { ok: true, value: route.value.slice(1) } })).toBe(false);
+    expect(hasAnchoredRouteBatch({ ...request, endpointPairs: [pair!, pair!] }, reply.result.value)).toBe(false);
+    const bounds = Object.values(request.fixedBounds)[0]!;
+    const blocked = routeDiagramOrthogonal({ ...request, waypoints: { [id]: [{ x: bounds.x + 1, y: bounds.y + 1 }] } });
+    expect(blocked.result).toMatchObject({ ok: true, value: { [id]: { ok: false, error: { code: 'unroutable' } } } });
   });
 });

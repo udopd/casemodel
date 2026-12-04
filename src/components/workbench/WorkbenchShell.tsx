@@ -36,13 +36,13 @@ import { rectsOverlap } from '@/core/layout/bounds';
 import { defaultNodeSize } from '@/core/layout/placement';
 import type {
   ClockPort,
-  WorkbenchExportPort,
   FileImportPort,
   IdGeneratorPort,
-  WorkbenchPlacementPort,
   RepositoryPort,
-  TextMeasurementPort,
 } from '@/core/ports';
+import type { ExportError, ExportRequest, ExportSnapshot } from '@/core/ports/export';
+import type { PlacementPort } from '@/core/ports/geometry';
+import type { MeasurementPort } from '@/core/ports/measurement';
 import {
   boundaryIdSchema,
   conceptIdSchema,
@@ -64,7 +64,6 @@ import {
   type DiagramId,
   type EntityId,
   type Endpoint,
-  type ExportError,
   type FileArtifact,
   type JunctionOp,
   type ModelValidationState,
@@ -139,12 +138,13 @@ export interface WorkbenchShellProps {
   readonly ids: IdGeneratorPort;
   readonly repository?: RepositoryPort;
   readonly fileImporter?: FileImportPort;
-  readonly placementPort?: WorkbenchPlacementPort;
-  readonly textMeasurementPort?: TextMeasurementPort;
+  readonly placementPort?: PlacementPort;
+  readonly textMeasurementPort?: MeasurementPort;
   readonly createExporter?: (options: {
     signal?: AbortSignal;
+    isCurrent: () => boolean;
     onProgress?: (p: PdfProgressState) => void;
-  }) => WorkbenchExportPort;
+  }) => ExportSnapshot;
   readonly acquireTabLock?: (
     projectId: ProjectId,
     onReadOnlyChange: (readOnly: boolean) => void,
@@ -334,8 +334,6 @@ export function WorkbenchShell({
   const revalidateModel = useStore(store, (s) => s.revalidateModel);
   const replaceProject = useStore(store, (s) => s.replaceProject);
   const resetToFreshProject = useStore(store, (s) => s.resetToFreshProject);
-  const exportProjectJson = useStore(store, (s) => s.exportProjectJson);
-  const exportActiveDiagramSvg = useStore(store, (s) => s.exportActiveDiagramSvg);
   const exportSnapshot = useStore(store, (s) => s.exportSnapshot);
   const runAutoLayout = useStore(store, (s) => s.runAutoLayout);
   const loadOrRecoverProject = useStore(store, (s) => s.loadOrRecoverProject);
@@ -842,33 +840,19 @@ export function WorkbenchShell({
   };
 
   const formatExportErrorRu = (error: ExportError): string => {
-    if (typeof error === 'string') {
-      return error === 'cancelled'
-        ? 'Экспорт отменён пользователем.'
-        : 'Не удалось сформировать файл экспорта.';
-    }
     if (error.code === 'cancelled') return 'Экспорт отменён.';
-    return 'Невозможно выполнить экспорт для выбранной области.';
-  };
-
-  const handleExportSvg = () => {
-    const res = exportActiveDiagramSvg(ids);
-    if (res.ok) {
-      onDownloadArtifact?.(res.value);
-      setNoticeBanner(null);
-    } else {
-      setNoticeBanner(formatExportErrorRu(res.error));
+    if (error.code === 'checkFailed') return 'Не удалось проверить модель для отчёта.';
+    if (error.code === 'geometry') {
+      return error.cause.code === 'unmeasured' ? 'Не удалось получить размеры элементов диаграммы.'
+        : 'Не удалось проложить все маршруты для экспорта.';
     }
+    return 'Не удалось сформировать файл экспорта.';
   };
 
-  const handleExportPng = async () => {
-    if (!createExporter || !activeDiagram) return;
-    const exporter = createExporter({});
-    const res = await exportSnapshot(
-      exporter,
-      { format: 'png', scope: { kind: 'diagram', diagramId: activeDiagram.id } },
-      ids,
-    );
+  const handleExportFile = async (request: ExportRequest) => {
+    if (!createExporter) return;
+    const res = await exportSnapshot(isCurrent => createExporter({ isCurrent }), request, ids);
+    if (!res) return;
     if (res.ok) {
       onDownloadArtifact?.(res.value);
       setNoticeBanner(null);
@@ -883,19 +867,17 @@ export function WorkbenchShell({
     const controller = new AbortController();
     pdfAbortRef.current = controller;
     setPdfProgress({ completed: 0, total: 1, stageLabel: WORKBENCH_COPY_RU.banners.pdfExporting });
-
-    const exporter = createExporter({
+    const res = await exportSnapshot(isCurrent => createExporter({
+      isCurrent,
       signal: controller.signal,
-      onProgress: (p) => setPdfProgress(p),
-    });
-
-    const res = await exportSnapshot(
-      exporter,
-      { format: 'pdf', scope: { kind: 'model', modelId: model.id } },
-      ids,
-    );
+      onProgress: p => {
+        if (pdfAbortRef.current === controller && !controller.signal.aborted && isCurrent()) setPdfProgress(p);
+      },
+    }), { format: 'pdf', scope: { kind: 'model', modelId: model.id } }, ids);
+    if (pdfAbortRef.current !== controller) return;
     setPdfProgress(null);
     pdfAbortRef.current = null;
+    if (!res) return;
     if (res.ok) {
       onDownloadArtifact?.(res.value);
       setNoticeBanner(null);
@@ -906,8 +888,15 @@ export function WorkbenchShell({
 
   const handleAutoLayout = async () => {
     if (!placementPort || !textMeasurementPort) return;
-    hasUserMutatedRef.current = true;
-    await runAutoLayout(placementPort, textMeasurementPort, clock, ids);
+    const res = await runAutoLayout(placementPort, textMeasurementPort, clock, ids);
+    if (!res) return;
+    if (res.ok) {
+      hasUserMutatedRef.current = true;
+      setNoticeBanner(null);
+    } else {
+      setNoticeBanner(res.error.code === 'unmeasured' ? 'Не удалось измерить подписи для автокомпоновки.'
+        : 'Автокомпоновка не помещается с текущими закреплёнными блоками.');
+    }
   };
 
   const handleShortcuts = useEffectEvent((event: KeyboardEvent) => {
@@ -1139,17 +1128,17 @@ export function WorkbenchShell({
           )}
           <h2 className="mx-3 mt-2 border-t border-slate-200 pt-2 text-xs font-semibold text-slate-500">{toolbar.downloads}</h2>
           <button type="button" data-testid="export-json-button" className="workbench-file-action"
-            onClick={() => { fileDialogRef.current?.close(); onDownloadArtifact?.(exportProjectJson()); }}>
+            onClick={() => { fileDialogRef.current?.close(); void handleExportFile({ format: 'json', scope: { kind: 'project' } }); }}>
             <Download size={16} aria-hidden="true" />{toolbar.exportJson}
           </button>
           <button type="button" data-testid="export-svg-button" className="workbench-file-action"
-            onClick={() => { fileDialogRef.current?.close(); handleExportSvg(); }}>
+            onClick={() => { fileDialogRef.current?.close(); if (activeDiagram) void handleExportFile({ format: 'svg', scope: { kind: 'diagram', diagramId: activeDiagram.id } }); }}>
             <FileCode2 size={16} aria-hidden="true" />{toolbar.exportSvg}
           </button>
           {createExporter && (
             <>
               <button type="button" data-testid="export-png-button" className="workbench-file-action"
-                onClick={() => { fileDialogRef.current?.close(); void handleExportPng(); }}>
+                onClick={() => { fileDialogRef.current?.close(); if (activeDiagram) void handleExportFile({ format: 'png', scope: { kind: 'diagram', diagramId: activeDiagram.id } }); }}>
                 <ImageIcon size={16} aria-hidden="true" />{toolbar.exportPng}
               </button>
               <button type="button" data-testid="export-pdf-button" className="workbench-file-action" disabled={pdfProgress !== null}
