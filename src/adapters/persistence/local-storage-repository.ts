@@ -347,7 +347,7 @@ export class LocalStorageProjectRepository implements RepositoryPort {
     if (!ptr) return err('missing');
     if (ptr.revision !== expectedStoredRevision) return err('conflict');
     try {
-      const owner = readWriterLease(this.storage, id) ?? ptr.writerId;
+      const owner = readWriterLease(this.storage, id);
       if (owner && owner !== this.writerId) return err('readOnly');
       this.storage.removeItem(pointerKey(id));
       this.storage.removeItem(slotKey(id, 'a'));

@@ -3,7 +3,7 @@ import { temporal } from 'zundo';
 import {
   applyWorkbenchAction,
   buildAutoLayoutActionForDiagram,
-  computeAllDiagramRoutes,
+  computeRoutesForDiagrams,
   createNewProject,
   exportSnapshotWithPort,
   makeExportJob,
@@ -14,6 +14,7 @@ import {
   saveDocumentSnapshot,
 } from '@/application/workbench';
 import type {
+  AsyncComputePort,
   ClockPort,
   IdGeneratorPort,
   RepositoryPort,
@@ -21,10 +22,12 @@ import type {
 import type { ExportError, ExportRequest, ExportSnapshot, FileArtifact } from '@/core/ports/export';
 import type { GeometryError, PlacementPort, RoutePaths } from '@/core/ports/geometry';
 import type { MeasurementPort } from '@/core/ports/measurement';
-import { matchesJob, type DiagramJob, type Job } from '@/core/ports/jobs';
+import { matchesJob, type DiagramJob, type ModelJob, type Job } from '@/core/ports/jobs';
 import {
   err,
   ok,
+  jobIdSchema,
+  modelIdSchema,
   openIdSchema,
   type Action,
   type DiagramId,
@@ -49,6 +52,7 @@ export type ExplorerTab = 'diagrams' | 'tree' | 'dictionary';
 export type CanvasTool =
   | 'select'
   | 'connect'
+  | 'tunnel'
   | 'addActivity'
   | 'addProcess'
   | 'addExternal'
@@ -65,6 +69,7 @@ export interface WorkbenchSessionSlice {
   readonly openId: OpenId;
   readonly activeDiagramId: DiagramId;
   readonly selectedEntityId: EntityId | null;
+  readonly selectedEntityIds: readonly EntityId[];
   readonly explorerOpen: boolean;
   readonly explorerTab: ExplorerTab;
   readonly inspectorOpen: boolean;
@@ -84,6 +89,7 @@ export interface WorkbenchSessionSlice {
 export interface WorkbenchActions {
   setActiveDiagram: (diagramId: DiagramId) => void;
   setSelectedEntity: (entityId: EntityId | null) => void;
+  setSelectedEntities: (entityIds: readonly EntityId[]) => void;
   openDiagnosticSubject: (diagnostic: Diagnostic) => void;
   toggleExplorer: () => void;
   setExplorerTab: (tab: ExplorerTab) => void;
@@ -98,6 +104,7 @@ export interface WorkbenchActions {
   undoRevision: (clock: ClockPort, ids: IdGeneratorPort) => void;
   redoRevision: (clock: ClockPort, ids: IdGeneratorPort) => void;
   revalidateModel: (ids: IdGeneratorPort) => void;
+  setComputePort: (port: AsyncComputePort | null, ids?: IdGeneratorPort) => void;
   applyAsyncWorkerValidation: (
     openId: string,
     revision: UInt,
@@ -173,24 +180,17 @@ export function createStaticShellWorkbenchStore(input: StaticBootstrapInput) {
   return createWorkbenchStore(initialDocument, 'open_bootstrap_1', STATIC_IDS);
 }
 
-function evaluateSyncCheckAndRoutes(
+function runSyncCheck(
   doc: ProjectDocument,
   openIdRaw: string,
   ids: IdGeneratorPort,
-): {
-  validation: ModelValidationSummary;
-  routesByDiagram: Record<string, RoutePaths>;
-} {
+): ModelValidationSummary {
   const checkReply = runModelValidationCheck(doc, openIdRaw, ids);
-  const validation =
-    checkReply.job.openId === openIdRaw && checkReply.job.revision === doc.revision
-      ? checkReply.result.ok
-        ? summarizeModelValidation(checkReply.result.value.issues, doc.revision, doc.revision, false)
-        : summarizeModelValidation([], doc.revision, doc.revision, true)
-      : summarizeModelValidation([], null, doc.revision, false);
-
-  const routesByDiagram = computeAllDiagramRoutes(doc, openIdRaw, ids);
-  return { validation, routesByDiagram };
+  return checkReply.job.openId === openIdRaw && checkReply.job.revision === doc.revision
+    ? checkReply.result.ok
+      ? summarizeModelValidation(checkReply.result.value.issues, doc.revision, doc.revision, false)
+      : summarizeModelValidation([], doc.revision, doc.revision, true)
+    : summarizeModelValidation([], null, doc.revision, false);
 }
 
 function freezeSnapshot(doc: ProjectDocument): ProjectDocument {
@@ -210,7 +210,65 @@ export function createWorkbenchStore(
   initialIds: IdGeneratorPort,
 ) {
   const rootDiagramId = initialDocument.models[0]?.root ?? ('dgm_a_minus_0' as DiagramId);
-  const initialEval = evaluateSyncCheckAndRoutes(initialDocument, initialOpenIdRaw, initialIds);
+  const initialValidation = runSyncCheck(initialDocument, initialOpenIdRaw, initialIds);
+  const initialRoutes = computeRoutesForDiagrams(
+    initialDocument,
+    [rootDiagramId],
+    initialOpenIdRaw,
+    initialIds,
+  );
+  let activeComputePort: AsyncComputePort | null = null;
+  let latestIds: IdGeneratorPort = initialIds;
+  let latestCheckJobId = '';
+
+  const startValidationCheck = (
+    doc: ProjectDocument,
+    openIdRaw: string,
+    ids: IdGeneratorPort,
+    prevValidation: ModelValidationSummary,
+  ): ModelValidationSummary => {
+    latestIds = ids;
+    if (!activeComputePort) {
+      return runSyncCheck(doc, openIdRaw, ids);
+    }
+    const model = doc.models[0];
+    const jobId = jobIdSchema.parse(ids.nextId('job'));
+    latestCheckJobId = jobId;
+    const job: ModelJob<'check'> = {
+      openId: openIdSchema.parse(openIdRaw),
+      projectId: doc.id,
+      modelId: model?.id ?? modelIdSchema.parse('mdl_missing'),
+      revision: doc.revision,
+      jobId,
+      task: 'check',
+    };
+    const pendingCheckedRev =
+      prevValidation.checkedRevision === doc.revision ? null : prevValidation.checkedRevision;
+
+    void activeComputePort.checkModel(job, doc).then((reply) => {
+      if (job.jobId !== latestCheckJobId || !matchesJob(job, reply.job)) return;
+      const cur = store.getState();
+      if (cur.openId !== reply.job.openId || cur.document.id !== reply.job.projectId || cur.document.models[0]?.id !== reply.job.modelId || cur.document.revision !== reply.job.revision) {
+        return;
+      }
+      const nextSummary = reply.result.ok
+        ? summarizeModelValidation(
+            reply.result.value.issues,
+            reply.job.revision,
+            reply.job.revision,
+            false,
+          )
+        : summarizeModelValidation([], reply.job.revision, reply.job.revision, true);
+      store.setState({ validation: nextSummary });
+    }).catch(() => {
+      const cur = store.getState();
+      if (job.jobId === latestCheckJobId && cur.openId === job.openId && cur.document.id === job.projectId && cur.document.revision === job.revision) {
+        store.setState({ validation: summarizeModelValidation([], job.revision, job.revision, true) });
+      }
+    });
+
+    return summarizeModelValidation(prevValidation.issues, pendingCheckedRev, doc.revision, false);
+  };
 
   const latestPlacement = new Map<DiagramId, DiagramJob<'place'>>();
   const latestExport = new Map<string, Job>();
@@ -222,6 +280,7 @@ export function createWorkbenchStore(
         openId: openIdSchema.parse(initialOpenIdRaw),
         activeDiagramId: rootDiagramId,
         selectedEntityId: null,
+        selectedEntityIds: [],
         explorerOpen: true,
         explorerTab: 'diagrams',
         inspectorOpen: true,
@@ -234,16 +293,46 @@ export function createWorkbenchStore(
         saveError: null,
         lastStoredRevision: null,
         lastEditError: null,
-        validation: initialEval.validation,
-        routesByDiagram: initialEval.routesByDiagram,
+        validation: initialValidation,
+        routesByDiagram: initialRoutes,
 
-        setActiveDiagram: (diagramId) =>
-          set({ activeDiagramId: diagramId, selectedEntityId: null, activeTool: 'select' }),
-        setSelectedEntity: (entityId) => set({ selectedEntityId: entityId }),
+        setActiveDiagram: (diagramId) => {
+          const state = get();
+          const hasRoutes = Boolean(state.routesByDiagram[diagramId]);
+          const routesByDiagram = hasRoutes
+            ? state.routesByDiagram
+            : computeRoutesForDiagrams(
+                state.document,
+                [diagramId],
+                state.openId,
+                latestIds,
+                state.routesByDiagram,
+              );
+          set({
+            activeDiagramId: diagramId,
+            selectedEntityId: null,
+            selectedEntityIds: [],
+            activeTool: 'select',
+            routesByDiagram,
+          });
+        },
+        setSelectedEntity: (entityId) =>
+          set({
+            selectedEntityId: entityId,
+            selectedEntityIds: entityId ? [entityId] : [],
+          }),
+        setSelectedEntities: (entityIds) => {
+          const unique = [...new Set(entityIds)];
+          set({
+            selectedEntityIds: unique,
+            selectedEntityId: unique[0] ?? null,
+          });
+        },
         openDiagnosticSubject: (diagnostic) =>
           set({
             activeDiagramId: diagnostic.diagramId,
             selectedEntityId: diagnostic.subject,
+            selectedEntityIds: [diagnostic.subject],
             inspectorOpen: true,
           }),
         toggleExplorer: () => set((state) => ({ explorerOpen: !state.explorerOpen })),
@@ -276,7 +365,15 @@ export function createWorkbenchStore(
           const nextActiveDiagram = activeExists
             ? state.activeDiagramId
             : (nextDoc.models[0]?.root ?? state.activeDiagramId);
-          const evaluated = evaluateSyncCheckAndRoutes(nextDoc, state.openId, ids);
+          const targetDiagrams = [nextActiveDiagram, ...result.value.diagrams];
+          const routesByDiagram = computeRoutesForDiagrams(
+            nextDoc,
+            targetDiagrams,
+            state.openId,
+            ids,
+            state.routesByDiagram,
+          );
+          const validation = startValidationCheck(nextDoc, state.openId, ids, state.validation);
 
           set({
             document: nextDoc,
@@ -284,8 +381,8 @@ export function createWorkbenchStore(
             lastEditError: null,
             canvasNotice: null,
             saveStatus: 'idle',
-            validation: evaluated.validation,
-            routesByDiagram: evaluated.routesByDiagram,
+            validation,
+            routesByDiagram,
           });
           return { ok: true, value: undefined };
         },
@@ -295,18 +392,26 @@ export function createWorkbenchStore(
           if (state.readOnlyMode) return;
           const nextDoc = renameWorkbenchTitle(state.document, nextTitle, clock);
           if (nextDoc === state.document) return;
-          const evaluated = evaluateSyncCheckAndRoutes(nextDoc, state.openId, ids);
+          const routesByDiagram = computeRoutesForDiagrams(
+            nextDoc,
+            [state.activeDiagramId],
+            state.openId,
+            ids,
+            state.routesByDiagram,
+          );
+          const validation = startValidationCheck(nextDoc, state.openId, ids, state.validation);
           set({
             document: nextDoc,
             saveStatus: 'idle',
             lastEditError: null,
-            validation: evaluated.validation,
-            routesByDiagram: evaluated.routesByDiagram,
+            validation,
+            routesByDiagram,
           });
         },
 
         undoRevision: (clock, ids) => {
           const beforeDoc = get().document;
+          const prevValidation = get().validation;
           const temporalState = store.temporal.getState();
           if (temporalState.pastStates.length === 0) return;
 
@@ -323,21 +428,24 @@ export function createWorkbenchStore(
           const nextActive = activeExists
             ? get().activeDiagramId
             : (stamped.models[0]?.root ?? get().activeDiagramId);
-          const evaluated = evaluateSyncCheckAndRoutes(stamped, get().openId, ids);
+          const routesByDiagram = computeRoutesForDiagrams(stamped, [nextActive], get().openId, ids);
+          const validation = startValidationCheck(stamped, get().openId, ids, prevValidation);
           temporalState.pause();
           set({
             document: stamped,
             activeDiagramId: nextActive,
             selectedEntityId: null,
+            selectedEntityIds: [],
             saveStatus: 'idle',
-            validation: evaluated.validation,
-            routesByDiagram: evaluated.routesByDiagram,
+            validation,
+            routesByDiagram,
           });
           temporalState.resume();
         },
 
         redoRevision: (clock, ids) => {
           const beforeDoc = get().document;
+          const prevValidation = get().validation;
           const temporalState = store.temporal.getState();
           if (temporalState.futureStates.length === 0) return;
 
@@ -354,26 +462,48 @@ export function createWorkbenchStore(
           const nextActive = activeExists
             ? get().activeDiagramId
             : (stamped.models[0]?.root ?? get().activeDiagramId);
-          const evaluated = evaluateSyncCheckAndRoutes(stamped, get().openId, ids);
+          const routesByDiagram = computeRoutesForDiagrams(stamped, [nextActive], get().openId, ids);
+          const validation = startValidationCheck(stamped, get().openId, ids, prevValidation);
           temporalState.pause();
           set({
             document: stamped,
             activeDiagramId: nextActive,
             selectedEntityId: null,
+            selectedEntityIds: [],
             saveStatus: 'idle',
-            validation: evaluated.validation,
-            routesByDiagram: evaluated.routesByDiagram,
+            validation,
+            routesByDiagram,
           });
           temporalState.resume();
         },
 
         revalidateModel: (ids) => {
           const state = get();
-          const evaluated = evaluateSyncCheckAndRoutes(state.document, state.openId, ids);
+          const routesByDiagram = computeRoutesForDiagrams(
+            state.document,
+            [state.activeDiagramId],
+            state.openId,
+            ids,
+            state.routesByDiagram,
+          );
+          const validation = startValidationCheck(
+            state.document,
+            state.openId,
+            ids,
+            state.validation,
+          );
           set({
-            validation: evaluated.validation,
-            routesByDiagram: evaluated.routesByDiagram,
+            validation,
+            routesByDiagram,
           });
+        },
+
+        setComputePort: (port, ids) => {
+          activeComputePort = port;
+          latestCheckJobId = '';
+          if (ids) latestIds = ids;
+          const state = get();
+          set({ validation: startValidationCheck(state.document, state.openId, latestIds, state.validation) });
         },
 
         applyAsyncWorkerValidation: (openId, revision) => {
@@ -386,14 +516,22 @@ export function createWorkbenchStore(
         replaceProject: (nextDocument, openIdRaw, ids, storedRevision = null, recoveryNotice = null) => {
           latestPlacement.clear();
           latestExport.clear();
-          store.temporal.getState().clear();
+          const temporalState = store.temporal.getState();
+          temporalState.pause();
           const nextRoot = nextDocument.models[0]?.root ?? get().activeDiagramId;
-          const evaluated = evaluateSyncCheckAndRoutes(nextDocument, openIdRaw, ids);
+          const routesByDiagram = computeRoutesForDiagrams(nextDocument, [nextRoot], openIdRaw, ids);
+          const validation = startValidationCheck(
+            nextDocument,
+            openIdRaw,
+            ids,
+            summarizeModelValidation([], null, nextDocument.revision, false),
+          );
           set({
             document: nextDocument,
             openId: openIdSchema.parse(openIdRaw),
             activeDiagramId: nextRoot,
             selectedEntityId: null,
+            selectedEntityIds: [],
             activeTool: 'select',
             recoveryNotice,
             canvasNotice: null,
@@ -401,9 +539,11 @@ export function createWorkbenchStore(
             saveError: null,
             lastStoredRevision: storedRevision,
             lastEditError: null,
-            validation: evaluated.validation,
-            routesByDiagram: evaluated.routesByDiagram,
+            validation,
+            routesByDiagram,
           });
+          temporalState.clear();
+          temporalState.resume();
         },
 
         resetToFreshProject: (input, clock, ids) => {

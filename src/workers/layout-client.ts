@@ -1,11 +1,13 @@
+import type { CheckModel } from '@/core/ports/check';
 import type { PlacementPort, PlacementReply, PlacementRequest, RoutingPort, RoutingReply, RoutingRequest } from '@/core/ports/geometry';
 import { matchesJob } from '@/core/ports/jobs';
 import { err } from '@/core/schema';
-import { executeLayoutWorkerRequest, isPlacementRequest, type LayoutWorkerRequest, type LayoutWorkerResponse } from './layout.worker';
+import { executeLayoutWorkerRequest, isCheckRequest, isPlacementRequest, type LayoutWorkerRequest, type LayoutWorkerResponse } from './layout.worker';
 
 type Pending = { request: LayoutWorkerRequest; resolve: (reply: LayoutWorkerResponse) => void };
 
 function failed(request: LayoutWorkerRequest, cancelled: boolean): LayoutWorkerResponse {
+  if (isCheckRequest(request)) return { job: request.job, result: { ok: false, error: cancelled ? 'cancelled' : 'failed' } };
   const { diagramId } = request.job;
   return isPlacementRequest(request)
     ? { job: request.job, result: err({ code: cancelled ? 'cancelled' : 'noSpace', subjects: [diagramId] }) }
@@ -14,10 +16,11 @@ function failed(request: LayoutWorkerRequest, cancelled: boolean): LayoutWorkerR
 
 export class LayoutWorkerClient implements PlacementPort, RoutingPort {
   private worker: Worker | null = null;
+  private workerDisabled = false;
   private pending = new Map<string, Pending>();
 
   private getWorker(): Worker | null {
-    if (typeof Worker === 'undefined') return null;
+    if (this.workerDisabled || typeof Worker === 'undefined') return null;
     if (this.worker) return this.worker;
     try {
       const worker = new Worker(new URL('./layout.worker.ts', import.meta.url));
@@ -52,6 +55,11 @@ export class LayoutWorkerClient implements PlacementPort, RoutingPort {
     });
   }
 
+  async checkModel(...[job, frozenDoc]: Parameters<CheckModel>): Promise<ReturnType<CheckModel>> {
+    const reply = await this.run({ job, frozenDoc });
+    return reply.job.task === 'check' ? reply as ReturnType<CheckModel> : { job, result: err('cancelled') };
+  }
+
   async place(request: PlacementRequest): Promise<PlacementReply> {
     const reply = await this.run(request);
     return reply.job.task === 'place'
@@ -66,6 +74,7 @@ export class LayoutWorkerClient implements PlacementPort, RoutingPort {
 
   private finishPending(worker: Worker, cancelled: boolean): void {
     if (worker !== this.worker) return;
+    this.workerDisabled = true;
     worker.terminate();
     this.worker = null;
     const pending = this.pending;
@@ -77,6 +86,7 @@ export class LayoutWorkerClient implements PlacementPort, RoutingPort {
   }
 
   dispose(): void {
+    this.workerDisabled = true;
     if (this.worker) this.finishPending(this.worker, true);
   }
 }

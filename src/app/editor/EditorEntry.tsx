@@ -14,6 +14,7 @@ import {
 } from '@/adapters/persistence/local-storage-repository';
 import { browserClockPort, browserIdGeneratorPort } from '@/adapters/runtime/browser-ports';
 import { WorkbenchShell } from '@/components/workbench/WorkbenchShell';
+import { formatDiagnosticMessageRu } from '@/i18n/ru';
 import {
   bindingIdSchema,
   boundaryIdSchema,
@@ -228,7 +229,8 @@ export function EditorEntry() {
       fileImporter={browserFileImportPort}
       placementPort={layout}
       textMeasurementPort={textMeasurementPort}
-      createExporter={options => new BrowserExportAdapter(options, prepareScene, browserIdGeneratorPort).exportSnapshot}
+      computePort={layout}
+      createExporter={options => new BrowserExportAdapter({ ...options, formatDiagnostic: formatDiagnosticMessageRu }, prepareScene, browserIdGeneratorPort).exportSnapshot}
       acquireTabLock={acquireTabLock}
       activeProjectPointer={browserActiveProjectSession}
       onDownloadArtifact={downloadFileArtifact}

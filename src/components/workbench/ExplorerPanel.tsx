@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -8,6 +9,7 @@ import {
   FolderTree,
   Layers,
   Plus,
+  Search,
 } from 'lucide-react';
 import { collectDepthFirstDiagrams } from '@/core/generators/report-plan';
 import {
@@ -37,6 +39,9 @@ export interface ExplorerPanelProps {
   readonly onSelectNodeInDiagram: (diagramId: DiagramId, nodeId: NodeId) => void;
   readonly onSelectConcept: (conceptId: ConceptId) => void;
   readonly onInsertExistingActor: (concept: Concept) => void;
+  readonly onOpenNodeTree?: (() => void) | undefined;
+  readonly onOpenDictionaryEditor?: (() => void) | undefined;
+  readonly onOpenDecomposeWizard?: ((node: Node) => void) | undefined;
   readonly onCollapse: () => void;
 }
 
@@ -76,8 +81,12 @@ export function ExplorerPanel({
   onSelectNodeInDiagram,
   onSelectConcept,
   onInsertExistingActor,
+  onOpenNodeTree,
+  onOpenDictionaryEditor,
+  onOpenDecomposeWizard,
   onCollapse,
 }: ExplorerPanelProps) {
+  const [dictQuery, setDictQuery] = useState('');
   if (!model) return null;
 
   const codes = deriveDisplayCodes(model);
@@ -105,21 +114,38 @@ export function ExplorerPanel({
   }
 
   const conceptUsageCount = new Map<ConceptId, number>();
+  const conceptOccurrences = new Map<
+    ConceptId,
+    Array<{ readonly diagramId: DiagramId; readonly code: string; readonly subject: EntityId }>
+  >();
+  const addOccurrence = (conceptId: ConceptId, diagramId: DiagramId, subject: EntityId) => {
+    conceptUsageCount.set(conceptId, (conceptUsageCount.get(conceptId) ?? 0) + 1);
+    const list = conceptOccurrences.get(conceptId) ?? [];
+    if (!list.some((item) => item.diagramId === diagramId)) {
+      list.push({ diagramId, code: codes.diagramCodes.get(diagramId) ?? 'A0', subject });
+      conceptOccurrences.set(conceptId, list);
+    }
+  };
   for (const d of model.diagrams) {
     for (const n of d.nodes) {
       if (n.kind === 'external' || n.kind === 'store') {
-        conceptUsageCount.set(n.concept, (conceptUsageCount.get(n.concept) ?? 0) + 1);
+        addOccurrence(n.concept, d.id, n.id);
       }
     }
     for (const b of d.boundaries) {
-      conceptUsageCount.set(b.concept, (conceptUsageCount.get(b.concept) ?? 0) + 1);
+      addOccurrence(b.concept, d.id, b.id);
     }
     for (const r of d.relations) {
       if (r.kind === 'segment' || r.kind === 'dataFlow') {
-        conceptUsageCount.set(r.concept, (conceptUsageCount.get(r.concept) ?? 0) + 1);
+        addOccurrence(r.concept, d.id, r.id);
       }
     }
   }
+  const normalizedDictQuery = dictQuery.trim().toLocaleLowerCase('ru');
+  const matchesDictionaryQuery = (c: Concept) =>
+    !normalizedDictQuery ||
+    c.name.toLocaleLowerCase('ru').includes(normalizedDictQuery) ||
+    c.definition.toLocaleLowerCase('ru').includes(normalizedDictQuery);
 
   const formatNodeName = (n: Node): string => {
     if (n.kind === 'external' || n.kind === 'store') {
@@ -157,6 +183,17 @@ export function ExplorerPanel({
       <div className="flex-1 overflow-y-auto p-2">
         {activeTab === 'diagrams' && (
           <div className="space-y-3">
+            {onOpenNodeTree && (
+              <button
+                type="button"
+                data-testid="explorer-open-node-tree"
+                onClick={onOpenNodeTree}
+                className="flex w-full items-center justify-between rounded border border-slate-200 bg-slate-50 px-2 py-1 text-left text-[11px] font-medium text-[#1e3a5f] hover:border-[#2563eb] hover:bg-blue-50"
+              >
+                <span>{WORKBENCH_COPY_RU.bpwin.menus.nodeTree}</span>
+                <span className="font-mono text-[10px] text-slate-500">Node Tree</span>
+              </button>
+            )}
             <div>
               <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
                 {WORKBENCH_COPY_RU.explorer.diagramsSection} ({orderedDiagrams.length})
@@ -257,24 +294,40 @@ export function ExplorerPanel({
                     <span className="truncate">{diagram.title}</span>
                   </button>
                   <ul className="mt-0.5 space-y-0.5 pl-4">
-                    {diagram.nodes.map((node) => (
-                      <li key={node.id}>
-                        <button
-                          type="button"
-                          onClick={() => onSelectNodeInDiagram(diagram.id, node.id)}
-                          className={`flex w-full items-center justify-between gap-2 rounded px-1.5 py-0.5 text-left text-[11px] ${
-                            selectedEntityId === node.id
-                              ? 'bg-blue-50 font-semibold text-[#1D4ED8]'
-                              : 'text-slate-600 hover:bg-slate-100'
-                          }`}
-                        >
-                          <span className="truncate">{formatNodeName(node)}</span>
-                          <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-slate-500">
-                            {codes.nodeCodes.get(node.id) ?? ''}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
+                    {diagram.nodes.map((node) => {
+                      const canWiz =
+                        onOpenDecomposeWizard &&
+                        (node.kind === 'activity' || node.kind === 'process' || node.kind === 'uow') &&
+                        !model.decompositions.some((d) => d.parentNode === node.id);
+                      return (
+                        <li key={node.id} className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onSelectNodeInDiagram(diagram.id, node.id)}
+                            className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded px-1.5 py-0.5 text-left text-[11px] ${
+                              selectedEntityId === node.id
+                                ? 'bg-blue-50 font-semibold text-[#1D4ED8]'
+                                : 'text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            <span className="truncate">{formatNodeName(node)}</span>
+                            <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-slate-500">
+                              {codes.nodeCodes.get(node.id) ?? ''}
+                            </span>
+                          </button>
+                          {canWiz && (
+                            <button
+                              type="button"
+                              title="Декомпозировать…"
+                              onClick={() => onOpenDecomposeWizard(node)}
+                              className="shrink-0 rounded border border-slate-200 px-1 text-[10px] text-slate-500 hover:border-[#2563EB] hover:text-[#1D4ED8]"
+                            >
+                              +
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               );
@@ -284,32 +337,72 @@ export function ExplorerPanel({
 
         {activeTab === 'dictionary' && (
           <div className="space-y-3">
+            {onOpenDictionaryEditor && (
+              <button
+                type="button"
+                data-testid="explorer-open-dictionary-editor"
+                onClick={onOpenDictionaryEditor}
+                className="flex w-full items-center justify-center gap-1.5 rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-[#1e3a5f] hover:border-[#2563eb] hover:bg-blue-50"
+              >
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{WORKBENCH_COPY_RU.bpwin.palette.dictionary}…</span>
+              </button>
+            )}
+            <label className="flex items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs">
+              <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+              <input
+                type="search"
+                data-testid="dictionary-search-input"
+                aria-label="Фильтр словаря"
+                placeholder="Поиск в словаре…"
+                value={dictQuery}
+                onChange={(e) => setDictQuery(e.target.value)}
+                className="min-w-0 flex-1 bg-transparent text-xs text-slate-800 focus:outline-none"
+              />
+            </label>
             <div>
               <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
                 {WORKBENCH_COPY_RU.explorer.dictionaryFlows}
               </div>
-              <ul className="space-y-0.5">
+              <ul className="space-y-1">
                 {model.dictionary
-                  .filter((c) => c.kind === 'flow')
-                  .map((concept) => (
-                    <li key={concept.id}>
-                      <button
-                        type="button"
-                        data-testid={`dictionary-item-${concept.id}`}
-                        onClick={() => onSelectConcept(concept.id)}
-                        className={`flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left text-xs ${
-                          selectedEntityId === concept.id
-                            ? 'bg-blue-50 font-semibold text-[#1D4ED8]'
-                            : 'text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        <span className="truncate">{concept.name}</span>
-                        <span className="shrink-0 font-mono text-[10px] text-slate-500">
-                          ×{conceptUsageCount.get(concept.id) ?? 0}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
+                  .filter((c) => c.kind === 'flow' && matchesDictionaryQuery(c))
+                  .map((concept) => {
+                    const occs = conceptOccurrences.get(concept.id) ?? [];
+                    return (
+                      <li key={concept.id} className="space-y-0.5">
+                        <button
+                          type="button"
+                          data-testid={`dictionary-item-${concept.id}`}
+                          onClick={() => onSelectConcept(concept.id)}
+                          className={`flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-left text-xs ${
+                            selectedEntityId === concept.id
+                              ? 'bg-blue-50 font-semibold text-[#1D4ED8]'
+                              : 'text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <span className="truncate">{concept.name}</span>
+                          <span className="shrink-0 font-mono text-[10px] text-slate-500">
+                            ×{conceptUsageCount.get(concept.id) ?? 0}
+                          </span>
+                        </button>
+                        {occs.length > 0 && (
+                          <div className="flex flex-wrap gap-1 px-1.5">
+                            {occs.map((occ) => (
+                              <button
+                                key={occ.diagramId}
+                                type="button"
+                                onClick={() => onSelectNodeInDiagram(occ.diagramId, occ.subject as NodeId)}
+                                className="rounded border border-slate-200 bg-slate-50 px-1 font-mono text-[9.5px] text-slate-600 hover:border-[#2563EB] hover:text-[#1D4ED8]"
+                              >
+                                {occ.code}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
               </ul>
             </div>
 
@@ -317,40 +410,56 @@ export function ExplorerPanel({
               <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
                 {WORKBENCH_COPY_RU.explorer.dictionaryActors}
               </div>
-              <ul className="space-y-0.5">
+              <ul className="space-y-1">
                 {model.dictionary
-                  .filter((c) => c.kind !== 'flow')
-                  .map((concept) => (
-                    <li
-                      key={concept.id}
-                      className="flex items-center justify-between gap-1 rounded px-1 py-0.5 hover:bg-slate-50"
-                    >
-                      <button
-                        type="button"
-                        data-testid={`dictionary-item-${concept.id}`}
-                        onClick={() => onSelectConcept(concept.id)}
-                        className={`min-w-0 flex-1 truncate rounded px-1 py-0.5 text-left text-xs ${
-                          selectedEntityId === concept.id
-                            ? 'font-semibold text-[#1D4ED8]'
-                            : 'text-slate-700'
-                        }`}
-                      >
-                        {concept.kind === 'store' ? '[D] ' : '[E] '}
-                        {concept.name}
-                      </button>
-                      {activeDiagram?.notation === 'DFD' && (
-                        <button
-                          type="button"
-                          title={WORKBENCH_COPY_RU.explorer.addFromDictionary}
-                          data-testid={`insert-actor-${concept.id}`}
-                          onClick={() => onInsertExistingActor(concept)}
-                          className="shrink-0 rounded border border-[#E2E8F0] bg-white p-1 text-slate-600 hover:border-[#2563EB] hover:text-[#2563EB]"
-                        >
-                          <Plus className="h-3 w-3" />
-                        </button>
-                      )}
-                    </li>
-                  ))}
+                  .filter((c) => c.kind !== 'flow' && matchesDictionaryQuery(c))
+                  .map((concept) => {
+                    const occs = conceptOccurrences.get(concept.id) ?? [];
+                    return (
+                      <li key={concept.id} className="space-y-0.5 rounded px-1 py-0.5 hover:bg-slate-50">
+                        <div className="flex items-center justify-between gap-1">
+                          <button
+                            type="button"
+                            data-testid={`dictionary-item-${concept.id}`}
+                            onClick={() => onSelectConcept(concept.id)}
+                            className={`min-w-0 flex-1 truncate rounded px-1 py-0.5 text-left text-xs ${
+                              selectedEntityId === concept.id
+                                ? 'font-semibold text-[#1D4ED8]'
+                                : 'text-slate-700'
+                            }`}
+                          >
+                            {concept.kind === 'store' ? '[D] ' : '[E] '}
+                            {concept.name}
+                          </button>
+                          {activeDiagram?.notation === 'DFD' && (
+                            <button
+                              type="button"
+                              title={WORKBENCH_COPY_RU.explorer.addFromDictionary}
+                              data-testid={`insert-actor-${concept.id}`}
+                              onClick={() => onInsertExistingActor(concept)}
+                              className="shrink-0 rounded border border-[#E2E8F0] bg-white p-1 text-slate-600 hover:border-[#2563EB] hover:text-[#2563EB]"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                        {occs.length > 0 && (
+                          <div className="flex flex-wrap gap-1 px-1">
+                            {occs.map((occ) => (
+                              <button
+                                key={occ.diagramId}
+                                type="button"
+                                onClick={() => onSelectNodeInDiagram(occ.diagramId, occ.subject as NodeId)}
+                                className="rounded border border-slate-200 bg-slate-50 px-1 font-mono text-[9.5px] text-slate-600 hover:border-[#2563EB] hover:text-[#1D4ED8]"
+                              >
+                                {occ.code}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
               </ul>
             </div>
           </div>

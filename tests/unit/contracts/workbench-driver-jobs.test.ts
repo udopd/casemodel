@@ -10,6 +10,7 @@ import {
 import { createWorkbenchStore } from '@/store/workbench-store';
 import { measurementDouble, routingDouble, testIds, testSnapshot } from '../../fixtures/contracts/diagram-drivers';
 import { createSharedSampleProject } from '../../fixtures/shared/sample-project';
+import type { CheckModel } from '@/core/ports/check';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -20,6 +21,38 @@ function deferred<T>() {
 const clock = { nowIso: () => '2026-12-02T12:00:00.000Z' };
 
 describe('workbench driver job acceptance', () => {
+  it('ignores mismatched and superseded worker checks and publishes failures without certifying the model', async () => {
+    const doc = createSharedSampleProject();
+    const ids = testIds();
+    const store = createWorkbenchStore(doc, 'open_driver', ids);
+    const pending: Array<{ job: Parameters<CheckModel>[0]; result: ReturnType<typeof deferred<ReturnType<CheckModel>>> }> = [];
+    store.getState().setComputePort({ checkModel(job) {
+      const result = deferred<ReturnType<CheckModel>>();
+      pending.push({ job, result });
+      return result.promise;
+    } }, ids);
+    const unchecked = store.getState().validation;
+    const wrong = pending[0]!;
+    wrong.result.resolve({ job: { ...wrong.job, projectId: projectIdSchema.parse('wrong_project') }, result: ok({ coverage: 'wholeModel', issues: [] }) });
+    await Promise.resolve();
+    expect(store.getState().validation).toBe(unchecked);
+    store.getState().revalidateModel(ids);
+    store.getState().revalidateModel(ids);
+    const old = pending[1]!;
+    old.result.resolve({ job: old.job, result: ok({ coverage: 'wholeModel', issues: [] }) });
+    await Promise.resolve();
+    expect(store.getState().validation.checkedRevision).toBeNull();
+    const current = pending[2]!;
+    current.result.resolve({ job: current.job, result: err('failed') });
+    await vi.waitFor(() => expect(store.getState().validation).not.toBe(unchecked));
+    expect(store.getState().validation.state).toBe('failed');
+    store.getState().setComputePort({ checkModel: async () => { throw new Error('Worker failed'); } }, ids);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(store.getState().validation.state).toBe('failed');
+    store.getState().setComputePort(null);
+  });
+
   it('drops stale or mismatched placement successes, errors and cancellations at the same revision', async () => {
     const doc = createSharedSampleProject();
     const ids = testIds();

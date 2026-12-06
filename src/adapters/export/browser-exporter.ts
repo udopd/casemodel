@@ -30,6 +30,7 @@ export interface ExportProgressUpdate {
 
 export interface BrowserExportOptions {
   readonly signal?: AbortSignal;
+  readonly formatDiagnostic?: (diagnostic: Diagnostic) => string;
   readonly isCurrent?: () => boolean;
   readonly onProgress?: (progress: ExportProgressUpdate) => void;
   readonly loadFontBytes?: (publicPath: string) => Promise<Uint8Array>;
@@ -441,6 +442,13 @@ export class BrowserExportAdapter {
         const scale = Math.min((pageW - 36) / width, (pageH - 36) / height);
         doc.addImage(png, 'PNG', (pageW - width * scale) / 2, (pageH - height * scale) / 2,
           width * scale, height * scale, undefined, 'FAST');
+        if (scale < 0.55) {
+          doc.setFont('DejaVuSans', 'normal');
+          doc.setFontSize(8);
+          doc.setTextColor(180, 83, 9);
+          doc.text(`Масштаб уменьшен (${Math.round(scale * 100)}%) — для высокой читаемости экспортируйте диаграмму в SVG.`, 18, pageH - 7);
+          doc.setTextColor(0, 0, 0);
+        }
         await yieldTick();
       }
 
@@ -545,7 +553,7 @@ export class BrowserExportAdapter {
         drawDiagHeader();
 
         for (const d of plan.diagnostics) {
-          const msgLines = doc.splitTextToSize(formatDiagnosticSummaryRu(d), pageW - 365) as string[];
+          const msgLines = doc.splitTextToSize((this.options.formatDiagnostic ?? formatDiagnosticSummaryRu)(d), pageW - 365) as string[];
           const rowH = Math.max(1, msgLines.length) * 13 + 8;
           if (y + rowH > pageH - 36) {
             doc.addPage('a4', 'landscape');

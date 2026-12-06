@@ -29,6 +29,7 @@ import {
   openIdSchema,
   type Action,
   type Change,
+  type DiagramId,
   type Edit,
   type EditError,
   type NodeId,
@@ -198,6 +199,32 @@ export function allocateProjectionsForAction(
     return out;
   }
 
+  if (action.kind === 'replaceDecomposition') {
+    if (action.policy === 'scenario') return [];
+    const oldDec = model.decompositions.find((d) => d.id === action.decomposition);
+    if (!oldDec) return [];
+    const parentDiagram = model.diagrams.find((d) =>
+      d.nodes.some((n) => n.id === oldDec.parentNode),
+    );
+    if (!parentDiagram) return [];
+
+    const out: ProjectionIds[] = [];
+    for (const rel of parentDiagram.relations) {
+      for (const end of [rel.from, rel.to]) {
+        if ('node' in end.at && end.at.node === oldDec.parentNode && !end.tunnelBelow) {
+          out.push({
+            decomposition: action.newDecomposition,
+            parentEnd: end.id,
+            binding: bindingIdSchema.parse(ids.nextId('bndg')),
+            boundary:
+              action.policy === 'icom' ? boundaryIdSchema.parse(ids.nextId('bnd')) : undefined,
+          });
+        }
+      }
+    }
+    return out;
+  }
+
   return [];
 }
 
@@ -268,8 +295,18 @@ export function makeWorkbenchJob<Task extends 'check' | 'place' | 'route' | 'sce
 export function computeAllDiagramRoutes(
   doc: ProjectDocument, openIdRaw: string, ids: IdGeneratorPort,
 ): Record<string, RoutePaths> {
+  return computeRoutesForDiagrams(doc, (doc.models[0]?.diagrams ?? []).map(d => d.id), openIdRaw, ids);
+}
+
+export function computeRoutesForDiagrams(
+  doc: ProjectDocument, diagramIds: readonly DiagramId[], openIdRaw: string, ids: IdGeneratorPort,
+  existingRoutes: Record<string, RoutePaths> = {},
+): Record<string, RoutePaths> {
+  const diagrams = doc.models[0]?.diagrams ?? [];
   const out: Record<string, RoutePaths> = Object.create(null);
-  for (const diagram of doc.models[0]?.diagrams ?? []) {
+  for (const diagram of diagrams) if (existingRoutes[diagram.id]) out[diagram.id] = existingRoutes[diagram.id]!;
+  for (const diagram of diagrams.filter(d => diagramIds.includes(d.id))) {
+    delete out[diagram.id];
     const job = { ...makeWorkbenchJob(doc, openIdRaw, ids, 'route'), diagramId: diagram.id };
     const request = diagramRoutingRequest(job, doc, diagram);
     const reply = routeDiagramOrthogonal(request);

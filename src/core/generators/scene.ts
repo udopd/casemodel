@@ -1,3 +1,4 @@
+import { KIT_DEFAULT_PAGE, KIT_FOOTER_HEIGHT, KIT_FOOTER_NODE_WIDTH, KIT_FOOTER_NUMBER_WIDTH, KIT_HEADER_CONTEXT_WIDTH, KIT_HEADER_HEIGHT, KIT_HEADER_READER_WIDTH, KIT_HEADER_STATUS_WIDTH, KIT_HEADER_USED_WIDTH, KIT_OUTER_MARGIN } from '@/core/layout/kit-frame';
 import { findBestLabelPosition } from '@/core/layout/bounds';
 import { hasCompleteRouteBatch, isOrthogonalPath, type GeometryFault } from '@/core/ports/geometry';
 import type { MeasuredText, TextSpec } from '@/core/ports/measurement';
@@ -235,11 +236,11 @@ function emitKitFramePrimitives(
   const page = frozenDoc.presentation.pages[diagram.id];
   const frame = page?.frame;
   const isEn = frame?.template === 'kit-en';
-  const m = 12;
+  const m = KIT_OUTER_MARGIN;
   const outerW = pageBounds.width - m * 2;
   const outerH = pageBounds.height - m * 2;
-  const headerH = 74;
-  const footerH = 38;
+  const headerH = KIT_HEADER_HEIGHT;
+  const footerH = KIT_FOOTER_HEIGHT;
 
   // Paper card & outer KIT frame
   items.push({
@@ -250,11 +251,11 @@ function emitKitFramePrimitives(
     style: PAPER_BG,
   });
 
-  // Header dividers
-  const xUsed = m + 74;
-  const xStatus = m + outerW - 320;
-  const xReader = m + outerW - 208;
-  const xContext = m + outerW - 102;
+  // Header dividers (shared canonical KIT frame proportions)
+  const xUsed = m + KIT_HEADER_USED_WIDTH;
+  const xContext = m + outerW - KIT_HEADER_CONTEXT_WIDTH;
+  const xReader = xContext - KIT_HEADER_READER_WIDTH;
+  const xStatus = xReader - KIT_HEADER_STATUS_WIDTH;
   const headerBottom = m + headerH;
 
   items.push({
@@ -343,7 +344,7 @@ function emitKitFramePrimitives(
   // AUTHOR / PROJECT / NOTES / DATE / REV
   const authorLabel = isEn ? 'AUTHOR' : 'АВТОР';
   const projectLabel = isEn ? 'PROJECT' : 'ПРОЕКТ';
-  const notesLabel = isEn ? 'NOTES: 1 2 3 4 5 6 7 8 9 10' : 'ПРИМ.: 1 2 3 4 5 6 7 8 9 10';
+  const notesPrefix = isEn ? 'NOTES:' : 'ПРИМ.:';
   const dateLabel = isEn ? 'DATE' : 'ДАТА';
   const revLabel = isEn ? 'REV' : 'РЕВ.';
 
@@ -351,46 +352,73 @@ function emitKitFramePrimitives(
     {
       layer: 'frame',
       kind: 'text',
-      baseline: { x: xUsed + 6, y: m + 14 },
+      baseline: { x: xUsed + 6, y: m + 16 },
       text: `${authorLabel}: ${frame?.author || model.author}`,
       font: 'inter-regular',
-      bounds: { x: xUsed + 6, y: m + 2, width: 260, height: 15 },
+      bounds: { x: xUsed + 6, y: m + 4, width: 260, height: 15 },
       style: TEXT_SUBTLE,
     },
     {
       layer: 'frame',
       kind: 'text',
-      baseline: { x: xUsed + 6, y: m + 31 },
+      baseline: { x: xUsed + 6, y: m + 36 },
       text: `${projectLabel}: ${(model.title || frame?.title || '')}`,
       font: 'inter-regular',
-      bounds: { x: xUsed + 6, y: m + 18, width: 320, height: 15 },
+      bounds: { x: xUsed + 6, y: m + 22, width: 320, height: 15 },
       style: TEXT_BODY,
     },
     {
       layer: 'frame',
       kind: 'text',
-      baseline: { x: xUsed + 6, y: m + 64 },
-      text: notesLabel,
+      baseline: { x: xUsed + 6, y: headerBottom - 10 },
+      text: notesPrefix,
       font: 'inter-regular',
-      bounds: { x: xUsed + 6, y: m + 52, width: 220, height: 15 },
+      bounds: { x: xUsed + 6, y: headerBottom - 22, width: 48, height: 15 },
       style: TEXT_SUBTLE,
     },
+  );
+
+  for (let noteNum = 1; noteNum <= 10; noteNum += 1) {
+    const noteX = xUsed + 56 + (noteNum - 1) * 16;
+    const noteY = headerBottom - 21;
+    const isActive = frame?.notes.includes(String(noteNum)) ?? false;
+    if (isActive) {
+      items.push({
+        layer: 'frame',
+        kind: 'rect',
+        bounds: { x: noteX - 3, y: noteY - 1, width: 14, height: 13 },
+        radius: 6,
+        style: FRAME_FILL_BLACK,
+      });
+    }
+    items.push({
+      layer: 'frame',
+      kind: 'text',
+      baseline: { x: noteX, y: headerBottom - 10 },
+      text: String(noteNum),
+      font: 'plex-mono-regular',
+      bounds: { x: noteX - 2, y: noteY, width: 13, height: 13 },
+      style: isActive ? { ...TEXT_SUBTLE, fill: '#FFFFFF' } : TEXT_SUBTLE,
+    });
+  }
+
+  items.push(
     {
       layer: 'frame',
       kind: 'text',
-      baseline: { x: xStatus - 118, y: m + 14 },
+      baseline: { x: xStatus - 118, y: m + 16 },
       text: `${dateLabel}: ${frame?.date || ''}`,
       font: 'plex-mono-regular',
-      bounds: { x: xStatus - 120, y: m + 2, width: 114, height: 15 },
+      bounds: { x: xStatus - 120, y: m + 4, width: 114, height: 15 },
       style: TEXT_SUBTLE,
     },
     {
       layer: 'frame',
       kind: 'text',
-      baseline: { x: xStatus - 118, y: m + 31 },
+      baseline: { x: xStatus - 118, y: m + 36 },
       text: `${revLabel}: ${frame?.revision || String(frozenDoc.revision)}`,
       font: 'plex-mono-regular',
-      bounds: { x: xStatus - 120, y: m + 18, width: 114, height: 15 },
+      bounds: { x: xStatus - 120, y: m + 22, width: 114, height: 15 },
       style: TEXT_SUBTLE,
     },
     {
@@ -477,8 +505,8 @@ function emitKitFramePrimitives(
 
   // Footer box
   const footerTop = m + outerH - footerH;
-  const xFooterTitle = m + 160;
-  const xFooterNum = m + outerW - 190;
+  const xFooterTitle = m + KIT_FOOTER_NODE_WIDTH;
+  const xFooterNum = m + outerW - KIT_FOOTER_NUMBER_WIDTH;
   items.push({
     layer: 'frame',
     kind: 'path',
@@ -555,7 +583,7 @@ function emitKitFramePrimitives(
         layer: 'frame',
         kind: 'text',
         baseline: { x: m + 16, y: footerTop - 26 },
-        text: `Цель: ${model.purpose}`,
+        text: `${isEn ? 'PURPOSE: ' : 'Цель: '}${model.purpose}`,
         font: 'inter-regular',
         bounds: { x: m + 16, y: footerTop - 38, width: 640, height: 14 },
         style: TEXT_SUBTLE,
@@ -566,7 +594,7 @@ function emitKitFramePrimitives(
         layer: 'frame',
         kind: 'text',
         baseline: { x: m + 16, y: footerTop - 10 },
-        text: `Точка зрения: ${model.viewpoint}`,
+        text: `${isEn ? 'VIEWPOINT: ' : 'Точка зрения: '}${model.viewpoint}`,
         font: 'inter-regular',
         bounds: { x: m + 16, y: footerTop - 22, width: 520, height: 14 },
         style: TEXT_SUBTLE,
@@ -873,7 +901,7 @@ function draftScene({ job, frozenDoc, routes, symbols }: SceneInputs): SceneDraf
   if (missing.length) return { code: 'unmeasured', subjects: missing.map(node => node.id) };
 
   const page = frozenDoc.presentation.pages[diagramId];
-  const pageBounds: Rect = page?.bounds ?? { x: 0, y: 0, width: 1020, height: 640 };
+  const pageBounds: Rect = page?.bounds ?? KIT_DEFAULT_PAGE;
   const codes = deriveDisplayCodes(model);
   const diagramCode = codes.diagramCodes.get(diagram.id) ?? (page?.frame.node || 'A-0');
   const conceptNames = new Map(model.dictionary.map((c) => [c.id, c.name]));
@@ -989,6 +1017,7 @@ function draftScene({ job, frozenDoc, routes, symbols }: SceneInputs): SceneDraf
   }
 
   // Diagram routed relations
+  const placedLabelBoxes: Rect[] = [];
   for (const rel of diagram.relations) {
     const route = routes[rel.id];
     if (!route || !route.ok || route.value.length < 2) continue;
@@ -1044,15 +1073,22 @@ function draftScene({ job, frozenDoc, routes, symbols }: SceneInputs): SceneDraf
         ? (conceptNames.get(rel.concept) ?? '')
         : rel.label;
     if (label) {
-      const pos = findBestLabelPosition(pts, nodeObstacles);
+      const manualLabelAt = frozenDoc.presentation.relations[rel.id]?.labelAt ?? null;
+      const anchor = manualLabelAt ?? findBestLabelPosition(pts, nodeObstacles, placedLabelBoxes).anchor;
+      placedLabelBoxes.push({
+        x: anchor.x - 48,
+        y: anchor.y - 12,
+        width: 96,
+        height: 18,
+      });
       items.push({
         subject: rel.id,
         layer: 'diagram',
         kind: 'text',
-        baseline: { x: Math.max(20, pos.anchor.x - 42), y: pos.anchor.y },
+        baseline: { x: Math.max(20, anchor.x - 42), y: anchor.y },
         text: label,
         font: 'inter-regular',
-        bounds: { x: Math.max(20, pos.anchor.x - 42), y: pos.anchor.y - 12, width: 170, height: 15 },
+        bounds: { x: Math.max(20, anchor.x - 42), y: anchor.y - 12, width: 170, height: 15 },
         style: TEXT_CODE,
       });
     }

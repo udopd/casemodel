@@ -27,6 +27,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Undo2,
   X,
   XCircle,
@@ -35,6 +36,7 @@ import { useStore } from 'zustand';
 import { rectsOverlap } from '@/core/layout/bounds';
 import { defaultNodeSize } from '@/core/layout/placement';
 import type {
+  AsyncComputePort,
   ClockPort,
   FileImportPort,
   IdGeneratorPort,
@@ -58,7 +60,9 @@ import {
   vertexIdSchema,
   type Action,
   type Concept,
+  type ConceptId,
   type Decomposition,
+  type DeleteTarget,
   type Diagnostic,
   type Diagram,
   type DiagramId,
@@ -92,6 +96,30 @@ import {
   type WorkbenchStore,
 } from '@/store/workbench-store';
 import { DiagramCanvas } from '@/components/canvas/DiagramCanvas';
+import {
+  BorderArrowTunnelDialog,
+  ConsistencyReportDialog,
+  DiagramManagerDialog,
+  GoToActivityDialog,
+  SelectJunctionTypeDialog,
+  ZoomDialog,
+} from './bpwin/BpwinDialogs';
+import {
+  DiagramPropertiesDialog,
+  DictionaryEditorDialog,
+  ModelPropertiesDialog,
+  ObjectPropertiesDialog,
+} from './bpwin/BpwinPropertyDialogs';
+import { DecomposeWizardDialog } from './bpwin/DecomposeWizardDialog';
+import { NodeTreeView } from './bpwin/NodeTreeView';
+import { StandardToolbar } from './bpwin/StandardToolbar';
+import {
+  DEFAULT_MODEL_DISPLAY_OPTIONS,
+  type BpwinDialogState,
+  type ModelDisplayOptions,
+  type ZoomRequest,
+  type ZoomTarget,
+} from './bpwin/types';
 import { ExplorerPanel } from './ExplorerPanel';
 import { InspectorPanel } from './InspectorPanel';
 import { ModelSearch } from './ModelSearch';
@@ -114,7 +142,7 @@ function readCompactLayout() {
   return window.matchMedia(COMPACT_WORKBENCH).matches;
 }
 
-type PlacementTool = Exclude<CanvasTool, 'select' | 'connect'>;
+type PlacementTool = Exclude<CanvasTool, 'select' | 'connect' | 'tunnel'>;
 
 export interface ActiveProjectPointerPort {
   readActiveProjectId: () => ProjectId | null;
@@ -140,6 +168,7 @@ export interface WorkbenchShellProps {
   readonly fileImporter?: FileImportPort;
   readonly placementPort?: PlacementPort;
   readonly textMeasurementPort?: MeasurementPort;
+  readonly computePort?: AsyncComputePort;
   readonly createExporter?: (options: {
     signal?: AbortSignal;
     isCurrent: () => boolean;
@@ -161,6 +190,18 @@ function createInitialStaticShellStore(): WorkbenchStore {
     author: WORKBENCH_COPY_RU.defaultAuthor,
     frameDateLabel: '30.11.2026',
   });
+}
+
+function formatFrameDateRu(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!match) return '01.12.2026';
+  return `${match[3]}.${match[2]}.${match[1]}`;
+}
+
+function formatShortUpdatedAt(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso);
+  if (!match) return iso.slice(0, 10);
+  return `${match[3]}.${match[2]}.${match[1]} ${match[4]}:${match[5]}`;
 }
 
 function renderValidationIcon(state: ModelValidationState) {
@@ -272,6 +313,7 @@ export function WorkbenchShell({
   fileImporter,
   placementPort,
   textMeasurementPort,
+  computePort,
   createExporter,
   acquireTabLock,
   activeProjectPointer,
@@ -281,6 +323,7 @@ export function WorkbenchShell({
   const [store] = useState<WorkbenchStore>(() => createInitialStaticShellStore());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const fileDialogRef = useRef<HTMLDialogElement>(null);
+  const importConflictDialogRef = useRef<HTMLDialogElement>(null);
   const searchDialogRef = useRef<HTMLDialogElement>(null);
   const helpDialogRef = useRef<HTMLDialogElement>(null);
   const tabLockRef = useRef<TabLockHandle | null>(null);
@@ -299,11 +342,30 @@ export function WorkbenchShell({
   const [pdfProgress, setPdfProgress] = useState<PdfProgressState | null>(null);
   const [savedProjects, setSavedProjects] = useState<ProjectSummary[]>([]);
   const [projectListFailed, setProjectListFailed] = useState(false);
+  const [importConflict, setImportConflict] = useState<{
+    readonly importedDoc: ProjectDocument;
+    readonly existingSummary: ProjectSummary;
+  } | null>(null);
+  const [bpwinDialog, setBpwinDialog] = useState<BpwinDialogState>({ kind: 'none' });
+  const [displayOptions, setDisplayOptions] = useState<ModelDisplayOptions>(
+    DEFAULT_MODEL_DISPLAY_OPTIONS,
+  );
+  const [defaultIdef3RelationKind, setDefaultIdef3RelationKind] = useState<
+    'precedence' | 'relational' | 'objectFlow'
+  >('precedence');
+  const [stdToolbarOpen, setStdToolbarOpen] = useState(true);
+  const [toolboxOpen, setToolboxOpen] = useState(true);
+  const [statusBarVisible, setStatusBarVisible] = useState(true);
+  const [nodeTreeOpen, setNodeTreeOpen] = useState(false);
+  const [zoomPercent, setZoomPercent] = useState(100);
+  const [zoomRequest, setZoomRequest] = useState<ZoomRequest | null>(null);
+  const [nodeClipboard, setNodeClipboard] = useState<Array<{ node: Node; bounds: Rect }> | null>(null);
 
   const document = useStore(store, (s) => s.document);
   const openId = useStore(store, (s) => s.openId);
   const activeDiagramId = useStore(store, (s) => s.activeDiagramId);
   const selectedEntityId = useStore(store, (s) => s.selectedEntityId);
+  const selectedEntityIds = useStore(store, (s) => s.selectedEntityIds);
   const explorerOpen = useStore(store, (s) => s.explorerOpen);
   const explorerTab = useStore(store, (s) => s.explorerTab);
   const inspectorOpen = useStore(store, (s) => s.inspectorOpen);
@@ -319,6 +381,7 @@ export function WorkbenchShell({
 
   const setActiveDiagram = useStore(store, (s) => s.setActiveDiagram);
   const setSelectedEntity = useStore(store, (s) => s.setSelectedEntity);
+  const setSelectedEntities = useStore(store, (s) => s.setSelectedEntities);
   const openDiagnosticSubject = useStore(store, (s) => s.openDiagnosticSubject);
   const toggleExplorer = useStore(store, (s) => s.toggleExplorer);
   const setExplorerTab = useStore(store, (s) => s.setExplorerTab);
@@ -332,6 +395,7 @@ export function WorkbenchShell({
   const undoRevision = useStore(store, (s) => s.undoRevision);
   const redoRevision = useStore(store, (s) => s.redoRevision);
   const revalidateModel = useStore(store, (s) => s.revalidateModel);
+  const setComputePort = useStore(store, (s) => s.setComputePort);
   const replaceProject = useStore(store, (s) => s.replaceProject);
   const resetToFreshProject = useStore(store, (s) => s.resetToFreshProject);
   const exportSnapshot = useStore(store, (s) => s.exportSnapshot);
@@ -348,6 +412,13 @@ export function WorkbenchShell({
     setPrevDocTitle(document.meta.title);
     setTitleDraft(document.meta.title);
   }
+
+  useEffect(() => {
+    setComputePort(computePort ?? null, ids);
+    return () => {
+      setComputePort(null);
+    };
+  }, [computePort, ids, setComputePort]);
 
   const model = document.models[0];
   const activeDiagram =
@@ -383,6 +454,7 @@ export function WorkbenchShell({
   }
 
   const navigateTo = (diagramId: DiagramId, subject?: EntityId) => {
+    setNodeTreeOpen(false);
     setActiveDiagram(diagramId);
     if (subject) {
       setSelectedEntity(subject);
@@ -447,7 +519,7 @@ export function WorkbenchShell({
     return () => {
       if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
     };
-  }, [activeProjectPointer, document.revision, persistActiveDocument, readOnlyMode, repository, store]);
+  }, [activeProjectPointer, document.revision, openId, persistActiveDocument, readOnlyMode, repository, store]);
 
   const dispatchWithMark = (action: Action): boolean => {
     hasUserMutatedRef.current = true;
@@ -471,7 +543,7 @@ export function WorkbenchShell({
   };
 
   const handleCreateNodeWithTool = (point?: Point) => {
-    if (!activeDiagram || activeTool === 'select' || activeTool === 'connect' || readOnlyMode) return;
+    if (!activeDiagram || activeTool === 'select' || activeTool === 'connect' || activeTool === 'tunnel' || readOnlyMode) return;
     const count = activeDiagram.nodes.length;
     const nodeId = nodeIdSchema.parse(ids.nextId('nod'));
     const built = createNodeForTool(
@@ -638,6 +710,12 @@ export function WorkbenchShell({
         },
       });
     } else {
+      const label =
+        defaultIdef3RelationKind === 'relational'
+          ? 'Связь'
+          : defaultIdef3RelationKind === 'objectFlow'
+            ? 'Поток объектов'
+            : 'Последовательность';
       dispatchWithMark({
         kind: 'connect',
         diagram: activeDiagram.id,
@@ -645,8 +723,8 @@ export function WorkbenchShell({
         newNetworks: [],
         relation: {
           id: relId,
-          kind: 'precedence',
-          label: 'Последовательность',
+          kind: defaultIdef3RelationKind,
+          label,
           from: fromEnd,
           to: toEnd,
         },
@@ -654,47 +732,37 @@ export function WorkbenchShell({
     }
   };
 
+  const handleDeleteSelectionIds = (entityIds: readonly EntityId[]) => {
+    if (!activeDiagram || entityIds.length === 0) return;
+    const targets: DeleteTarget[] = [];
+    for (const entityId of entityIds) {
+      if (activeDiagram.nodes.some((n) => n.id === entityId)) {
+        targets.push({ node: nodeIdSchema.parse(entityId) });
+      } else if (activeDiagram.relations.some((r) => r.id === entityId)) {
+        targets.push({ relation: relationIdSchema.parse(entityId) });
+      } else if (activeDiagram.boundaries.some((b) => b.id === entityId)) {
+        targets.push({ boundary: boundaryIdSchema.parse(entityId) });
+      } else if (activeDiagram.networks.some((net) => net.vertices.some((v) => v.id === entityId))) {
+        targets.push({ vertex: vertexIdSchema.parse(entityId) });
+      }
+    }
+    if (targets.length === 0) return;
+    const okDel = dispatchWithMark({
+      kind: 'deleteSelection',
+      diagram: activeDiagram.id,
+      targets,
+      descendants: 'cascade',
+    });
+    if (okDel) setSelectedEntity(null);
+  };
+
   const handleDeleteSelected = () => {
-    if (!activeDiagram || !selectedEntityId) return;
-    if (activeDiagram.nodes.some((n) => n.id === selectedEntityId)) {
-      const okDel = dispatchWithMark({
-        kind: 'deleteSelection',
-        diagram: activeDiagram.id,
-        targets: [{ node: nodeIdSchema.parse(selectedEntityId) }],
-        descendants: 'cascade',
-      });
-      if (okDel) setSelectedEntity(null);
-      return;
-    }
-    if (activeDiagram.relations.some((r) => r.id === selectedEntityId)) {
-      const okDel = dispatchWithMark({
-        kind: 'deleteSelection',
-        diagram: activeDiagram.id,
-        targets: [{ relation: relationIdSchema.parse(selectedEntityId) }],
-        descendants: 'cascade',
-      });
-      if (okDel) setSelectedEntity(null);
-      return;
-    }
-    if (activeDiagram.boundaries.some((b) => b.id === selectedEntityId)) {
-      const okDel = dispatchWithMark({
-        kind: 'deleteSelection',
-        diagram: activeDiagram.id,
-        targets: [{ boundary: boundaryIdSchema.parse(selectedEntityId) }],
-        descendants: 'cascade',
-      });
-      if (okDel) setSelectedEntity(null);
-      return;
-    }
-    if (activeDiagram.networks.some((net) => net.vertices.some((v) => v.id === selectedEntityId))) {
-      const okDel = dispatchWithMark({
-        kind: 'deleteSelection',
-        diagram: activeDiagram.id,
-        targets: [{ vertex: vertexIdSchema.parse(selectedEntityId) }],
-        descendants: 'cascade',
-      });
-      if (okDel) setSelectedEntity(null);
-    }
+    const idsToDelete = selectedEntityIds.length > 0
+      ? selectedEntityIds
+      : selectedEntityId
+        ? [selectedEntityId]
+        : [];
+    handleDeleteSelectionIds(idsToDelete);
   };
 
   const handleDecompose = (node: Node, policy: Decomposition['policy']) => {
@@ -716,6 +784,240 @@ export function WorkbenchShell({
     if (okDec) navigateTo(childDiagramId);
   };
 
+  const handleReplaceDecomposition = (dec: Decomposition, policy: Decomposition['policy']) => {
+    const childDiagramId = diagramIdSchema.parse(ids.nextId('dgm'));
+    const newDecId = decompositionIdSchema.parse(ids.nextId('dec'));
+    const parentNode = model?.diagrams
+      .flatMap((d) => d.nodes)
+      .find((n) => n.id === dec.parentNode);
+    const title =
+      parentNode && (parentNode.kind === 'activity' || parentNode.kind === 'process' || parentNode.kind === 'uow')
+        ? parentNode.name
+        : 'Декомпозиция';
+
+    const okRep = dispatchWithMark({
+      kind: 'replaceDecomposition',
+      decomposition: dec.id,
+      newDecomposition: newDecId,
+      child: childDiagramId,
+      title,
+      policy,
+    });
+    if (okRep) navigateTo(childDiagramId);
+  };
+
+  const handleDeleteDecomposition = (dec: Decomposition) => {
+    const parentDgm = model?.diagrams.find((d) => d.nodes.some((n) => n.id === dec.parentNode));
+    if (!parentDgm) return;
+    const okDel = dispatchWithMark({
+      kind: 'deleteSelection',
+      diagram: parentDgm.id,
+      targets: [{ decomposition: dec.id }],
+      descendants: 'cascade',
+    });
+    if (okDel) navigateTo(parentDgm.id, dec.parentNode);
+  };
+
+  const handleCopySelection = () => {
+    if (!activeDiagram) return;
+    const idSet = new Set<EntityId>(selectedEntityIds);
+    if (selectedEntityId) idSet.add(selectedEntityId);
+    const items = activeDiagram.nodes
+      .filter((n) => idSet.has(n.id))
+      .map((n) => ({
+        node: n,
+        bounds: document.presentation.nodes[n.id]?.bounds ?? { x: 120, y: 120, width: 170, height: 84 },
+      }));
+    if (items.length > 0) {
+      setNodeClipboard(items);
+    }
+  };
+
+  const handlePasteClipboard = () => {
+    if (!activeDiagram || !nodeClipboard || nodeClipboard.length === 0 || readOnlyMode) return;
+    const compatible: Array<{ node: Node; bounds: Rect }> = [];
+    const newConcepts: Concept[] = [];
+    const neededConcepts = new Map<ConceptId, Concept>();
+    for (const c of model?.dictionary ?? []) {
+      neededConcepts.set(c.id, c);
+    }
+
+    for (const item of nodeClipboard) {
+      const n = item.node;
+      const allowed =
+        (activeDiagram.notation === 'IDEF0' && n.kind === 'activity') ||
+        (activeDiagram.notation === 'DFD' && (n.kind === 'process' || n.kind === 'external' || n.kind === 'store')) ||
+        (activeDiagram.notation === 'IDEF3' && (n.kind === 'uow' || n.kind === 'junction' || n.kind === 'referent'));
+      if (!allowed) continue;
+
+      const newId = nodeIdSchema.parse(ids.nextId('nod'));
+      const offsetBounds: Rect = {
+        ...item.bounds,
+        x: Math.round(item.bounds.x + 36),
+        y: Math.round(item.bounds.y + 36),
+      };
+      let cloned: Node;
+      if (n.kind === 'activity' || n.kind === 'process') {
+        cloned = { ...n, id: newId, name: n.name.endsWith('(копия)') ? n.name : `${n.name} (копия)` };
+      } else if (n.kind === 'uow') {
+        cloned = { ...n, id: newId, name: n.name.endsWith('(копия)') ? n.name : `${n.name} (копия)` };
+      } else if (n.kind === 'referent') {
+        cloned = { ...n, id: newId, name: `${n.name} (копия)` };
+      } else if (n.kind === 'external' || n.kind === 'store') {
+        const srcConcept = neededConcepts.get(n.concept);
+        if (srcConcept && !model?.dictionary.some((d) => d.id === srcConcept.id)) {
+          newConcepts.push(srcConcept);
+        }
+        cloned = { ...n, id: newId };
+      } else {
+        cloned = { ...n, id: newId };
+      }
+      compatible.push({ node: cloned, bounds: offsetBounds });
+    }
+    if (compatible.length === 0) return;
+
+    const okPaste = dispatchWithMark({
+      kind: 'pasteNodes',
+      diagram: activeDiagram.id,
+      nodes: compatible,
+      newConcepts,
+    });
+    if (okPaste) {
+      setSelectedEntities(compatible.map((item) => item.node.id));
+      setNodeClipboard(compatible);
+    }
+  };
+
+  const siblingDiagrams: Diagram[] = (() => {
+    if (!model || !activeDiagram || !activeParentDec) return [];
+    const parentDgm = model.diagrams.find((d) =>
+      d.nodes.some((n) => n.id === activeParentDec.parentNode),
+    );
+    if (!parentDgm) return [];
+    const siblingIds = new Set<DiagramId>();
+    for (const pNode of parentDgm.nodes) {
+      const dec = model.decompositions.find((d) => d.parentNode === pNode.id);
+      if (dec) siblingIds.add(dec.child);
+    }
+    return model.diagrams.filter((d) => siblingIds.has(d.id));
+  })();
+
+  const handleGoSibling = () => {
+    if (!activeDiagram || siblingDiagrams.length < 2) return;
+    const idx = siblingDiagrams.findIndex((d) => d.id === activeDiagram.id);
+    const next = siblingDiagrams[(idx + 1) % siblingDiagrams.length];
+    if (next) navigateTo(next.id);
+  };
+
+  const handleTriggerZoom = (req: ZoomTarget) => {
+    setZoomRequest({ ...req, seq: (zoomRequest?.seq ?? 0) + 1 });
+  };
+
+  const handleToolboxChild = () => {
+    const candidate = selectedNode ?? contextBlock;
+    if (!candidate) return;
+    const existingDec = model?.decompositions.find((d) => d.parentNode === candidate.id);
+    if (existingDec) {
+      navigateTo(existingDec.child);
+      return;
+    }
+    if (
+      !readOnlyMode &&
+      (candidate.kind === 'activity' || candidate.kind === 'process' || candidate.kind === 'uow')
+    ) {
+      setBpwinDialog({ kind: 'decomposeWizard', parentNode: candidate });
+    }
+  };
+
+  const handleInlineRename = (
+    target: { readonly kind: 'node' | 'relation' | 'boundary'; readonly id: EntityId },
+    nextName: string,
+  ) => {
+    if (!activeDiagram) return;
+    if (target.kind === 'node') {
+      const node = activeDiagram.nodes.find((n) => n.id === target.id);
+      if (!node) return;
+      if (node.kind === 'external' || node.kind === 'store') {
+        dispatchWithMark({ kind: 'updateConcept', concept: node.concept, name: nextName });
+      } else if (node.kind !== 'junction') {
+        dispatchWithMark({
+          kind: 'updateNode',
+          diagram: activeDiagram.id,
+          node: node.id,
+          patch: { name: nextName },
+        });
+      }
+      return;
+    }
+    if (target.kind === 'boundary') {
+      const boundary = activeDiagram.boundaries.find((b) => b.id === target.id);
+      if (!boundary) return;
+      dispatchWithMark({ kind: 'updateConcept', concept: boundary.concept, name: nextName });
+      return;
+    }
+    const rel = activeDiagram.relations.find((r) => r.id === target.id);
+    if (!rel) return;
+    if (rel.kind === 'segment' || rel.kind === 'dataFlow') {
+      dispatchWithMark({ kind: 'updateConcept', concept: rel.concept, name: nextName });
+    } else {
+      dispatchWithMark({
+        kind: 'updateRelation',
+        diagram: activeDiagram.id,
+        relation: rel.id,
+        label: nextName,
+      });
+    }
+  };
+
+  const handleCreateBoundaryAt = (point: Point) => {
+    if (!activeDiagram || activeDiagram.notation === 'IDEF3') return;
+    const pageBounds = document.presentation.pages[activeDiagram.id]?.bounds ?? {
+      x: 0,
+      y: 0,
+      width: 1020,
+      height: 640,
+    };
+    const dLeft = Math.abs(point.x);
+    const dRight = Math.abs(pageBounds.width - point.x);
+    const dTop = Math.abs(point.y - 96);
+    const dBottom = Math.abs(pageBounds.height - 62 - point.y);
+    const minDist = Math.min(dLeft, dRight, dTop, dBottom);
+    const side =
+      minDist === dRight
+        ? 'right'
+        : minDist === dTop
+          ? 'top'
+          : minDist === dBottom
+            ? 'bottom'
+            : 'left';
+    const anchor: Point =
+      side === 'left'
+        ? { x: 24, y: Math.max(106, Math.min(pageBounds.height - 72, point.y)) }
+        : side === 'right'
+          ? { x: pageBounds.width - 24, y: Math.max(106, Math.min(pageBounds.height - 72, point.y)) }
+          : side === 'top'
+            ? { x: Math.max(48, Math.min(pageBounds.width - 48, point.x)), y: 108 }
+            : { x: Math.max(48, Math.min(pageBounds.width - 48, point.x)), y: pageBounds.height - 68 };
+    const bndId = boundaryIdSchema.parse(ids.nextId('bnd'));
+    const conId = conceptIdSchema.parse(ids.nextId('con'));
+    const okCreated = dispatchWithMark({
+      kind: 'createBoundary',
+      diagram: activeDiagram.id,
+      boundary: {
+        id: bndId,
+        side,
+        order: activeDiagram.boundaries.length + 1,
+        concept: conId,
+        origin: 'authored',
+      },
+      anchor,
+      newConcepts: [
+        { id: conId, kind: 'flow', name: `Внешний поток ${activeDiagram.boundaries.length + 1}`, definition: '', parts: [] },
+      ],
+    });
+    if (okCreated) setSelectedEntity(bndId);
+  };
+
   const handleImportFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -734,36 +1036,88 @@ export function WorkbenchShell({
       return;
     }
 
+    let importedDoc: ProjectDocument;
     if (fileImporter) {
       const imported = await fileImporter.openFile(bytes);
       if (!imported.ok) {
         setNoticeBanner(formatOpenFileErrorRu(imported.error));
         return;
       }
-      if (initialOpenId !== store.getState().openId || !(await saveBeforeSwitch())) return;
-      hasUserMutatedRef.current = true;
-      replaceProject(imported.value, ids.nextId('open'), ids, null);
-      setNoticeBanner(null);
-      return;
+      importedDoc = imported.value;
+    } else {
+      let decodedJson: unknown;
+      try {
+        decodedJson = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
+      } catch {
+        setNoticeBanner(formatOpenFileErrorRu('invalidJson'));
+        return;
+      }
+
+      const res = decodeProjectDocument(decodedJson);
+      if (!res.ok) {
+        setNoticeBanner(formatOpenFileErrorRu(res.error));
+        return;
+      }
+      importedDoc = res.value;
     }
 
-    let decodedJson: unknown;
-    try {
-      decodedJson = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
-    } catch {
-      setNoticeBanner(formatOpenFileErrorRu('invalidJson'));
-      return;
+    if (initialOpenId !== store.getState().openId) return;
+
+    if (repository) {
+      const listRes = await repository.list();
+      const existing = listRes.ok ? listRes.value.find((p) => p.id === importedDoc.id) : undefined;
+      if (existing) {
+        setImportConflict({ importedDoc, existingSummary: existing });
+        importConflictDialogRef.current?.showModal();
+        return;
+      }
     }
 
-    const res = decodeProjectDocument(decodedJson);
-    if (!res.ok) {
-      setNoticeBanner(formatOpenFileErrorRu(res.error));
-      return;
-    }
-
-    if (initialOpenId !== store.getState().openId || !(await saveBeforeSwitch())) return;
+    if (!(await saveBeforeSwitch())) return;
     hasUserMutatedRef.current = true;
-    replaceProject(res.value, ids.nextId('open'), ids, null);
+    replaceProject(importedDoc, ids.nextId('open'), ids, null);
+    setNoticeBanner(null);
+  };
+
+  const handleImportConflictCopy = async () => {
+    const conflict = importConflict;
+    importConflictDialogRef.current?.close();
+    setImportConflict(null);
+    if (!conflict || !(await saveBeforeSwitch())) return;
+    const copyTitle = conflict.importedDoc.meta.title.endsWith('(копия)')
+      ? conflict.importedDoc.meta.title
+      : `${conflict.importedDoc.meta.title} (копия)`;
+    const copyDoc: ProjectDocument = {
+      ...conflict.importedDoc,
+      id: projectIdSchema.parse(ids.nextId('prj')),
+      meta: {
+        ...conflict.importedDoc.meta,
+        title: copyTitle,
+        updatedAt: clock.nowIso(),
+      },
+    };
+    hasUserMutatedRef.current = true;
+    replaceProject(copyDoc, ids.nextId('open'), ids, null);
+    setNoticeBanner(null);
+  };
+
+  const handleImportConflictOverwrite = async () => {
+    const conflict = importConflict;
+    importConflictDialogRef.current?.close();
+    setImportConflict(null);
+    if (!conflict) return;
+    if (conflict.importedDoc.id !== store.getState().document.id && !(await saveBeforeSwitch())) {
+      return;
+    }
+    const nextRev = Math.max(conflict.importedDoc.revision, conflict.existingSummary.revision + 1);
+    const overwriteDoc: ProjectDocument = {
+      ...conflict.importedDoc,
+      revision: nextRev,
+      meta: { ...conflict.importedDoc.meta, updatedAt: clock.nowIso() },
+    };
+    hasUserMutatedRef.current = true;
+    replaceProject(overwriteDoc, ids.nextId('open'), ids, conflict.existingSummary.revision);
+    activeProjectPointer?.writeActiveProjectId(overwriteDoc.id);
     setNoticeBanner(null);
   };
 
@@ -775,7 +1129,7 @@ export function WorkbenchShell({
         title: WORKBENCH_COPY_RU.defaultProjectTitle,
         contextActivityName: WORKBENCH_COPY_RU.defaultContextActivityName,
         author: WORKBENCH_COPY_RU.defaultAuthor,
-        frameDateLabel: '30.11.2026',
+        frameDateLabel: formatFrameDateRu(clock.nowIso()),
       },
       clock,
       ids,
@@ -837,6 +1191,16 @@ export function WorkbenchShell({
     hasUserMutatedRef.current = false;
     activeProjectPointer?.writeActiveProjectId(projectId);
     setNoticeBanner(null);
+  };
+
+  const handleDeleteSavedProject = async (project: ProjectSummary) => {
+    if (!repository || project.id === document.id || readOnlyMode) return;
+    const res = await repository.remove(project.id, project.revision);
+    if (!res.ok) {
+      setNoticeBanner(toolbar.deleteProjectFailed);
+      return;
+    }
+    setSavedProjects((prev) => prev.filter((item) => item.id !== project.id));
   };
 
   const formatExportErrorRu = (error: ExportError): string => {
@@ -901,12 +1265,19 @@ export function WorkbenchShell({
 
   const handleShortcuts = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || event.altKey ||
-      searchDialogRef.current?.open || fileDialogRef.current?.open || helpDialogRef.current?.open ||
+      bpwinDialog.kind !== 'none' ||
+      searchDialogRef.current?.open || fileDialogRef.current?.open ||
+      helpDialogRef.current?.open || importConflictDialogRef.current?.open ||
       window.document.querySelector('.workbench-command-menu:popover-open')) return;
     const modifier = event.ctrlKey || event.metaKey;
     if (modifier && event.code === 'KeyK') {
       event.preventDefault();
       searchDialogRef.current?.showModal();
+      return;
+    }
+    if (modifier && event.code === 'KeyG') {
+      event.preventDefault();
+      setBpwinDialog({ kind: 'goToActivity' });
       return;
     }
     if (event.target instanceof HTMLElement &&
@@ -916,8 +1287,21 @@ export function WorkbenchShell({
       setMobilePanel(null);
       return;
     }
+    if (modifier && event.code === 'KeyC' && selectedEntityId) {
+      event.preventDefault();
+      handleCopySelection();
+      return;
+    }
+    if (event.key === 'F12' && placementPort && textMeasurementPort && !readOnlyMode) {
+      event.preventDefault();
+      void handleAutoLayout();
+      return;
+    }
     if (readOnlyMode) return;
-    if (modifier && event.code === 'KeyS' && repository) {
+    if (modifier && event.code === 'KeyV' && nodeClipboard && nodeClipboard.length > 0) {
+      event.preventDefault();
+      handlePasteClipboard();
+    } else if (modifier && event.code === 'KeyS' && repository) {
       event.preventDefault();
       void handleSave();
     } else if (modifier && (event.code === 'KeyZ' || event.code === 'KeyY')) {
@@ -1016,7 +1400,7 @@ export function WorkbenchShell({
         )}
       </header>
 
-      <nav aria-label={menus.label} className="flex shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-2 py-0.5 sm:px-3">
+      <nav aria-label={menus.label} className="bpwin-menubar shrink-0">
         <button type="button" className="workbench-button" data-testid="file-actions-button"
           aria-haspopup="dialog" onClick={handleOpenFiles}>
           <FolderOpen size={15} aria-hidden="true" className="hidden sm:block" />
@@ -1026,21 +1410,62 @@ export function WorkbenchShell({
           <MenuCommand shortcut="Ctrl+Z" disabled={!canUndo || readOnlyMode} onClick={handleUndo}>{toolbar.undo}</MenuCommand>
           <MenuCommand shortcut="Ctrl+Shift+Z" disabled={!canRedo || readOnlyMode} onClick={handleRedo}>{toolbar.redo}</MenuCommand>
           <hr className="my-1 border-slate-200" />
-          <MenuCommand shortcut="Ctrl+K" onClick={() => searchDialogRef.current?.showModal()}>{WORKBENCH_COPY_RU.search.title}</MenuCommand>
+          <MenuCommand shortcut="Ctrl+C" disabled={!selectedEntityId} onClick={handleCopySelection}>{WORKBENCH_COPY_RU.bpwin.menus.copy}</MenuCommand>
+          <MenuCommand shortcut="Ctrl+V" disabled={!nodeClipboard || readOnlyMode} onClick={handlePasteClipboard}>{WORKBENCH_COPY_RU.bpwin.menus.paste}</MenuCommand>
           <MenuCommand shortcut="Del" disabled={!selectedEntityId || readOnlyMode} onClick={handleDeleteSelected}>
             {WORKBENCH_COPY_RU.inspector.deleteSelected}
           </MenuCommand>
+          <hr className="my-1 border-slate-200" />
+          <MenuCommand shortcut="Ctrl+G" testId="menu-goto-activity" onClick={() => setBpwinDialog({ kind: 'goToActivity' })}>
+            {WORKBENCH_COPY_RU.bpwin.menus.goToActivity}
+          </MenuCommand>
+          <MenuCommand shortcut="Ctrl+K" onClick={() => searchDialogRef.current?.showModal()}>{WORKBENCH_COPY_RU.search.title}</MenuCommand>
         </WorkbenchMenu>
         <WorkbenchMenu label={menus.view} testId="view-menu">
+          {placementPort && textMeasurementPort && (
+            <MenuCommand shortcut="F12" disabled={readOnlyMode || nodeTreeOpen} onClick={() => void handleAutoLayout()}>
+              {WORKBENCH_COPY_RU.bpwin.menus.redraw}
+            </MenuCommand>
+          )}
+          <MenuCommand onClick={() => setStdToolbarOpen((v) => !v)}>
+            {stdToolbarOpen ? `✓ ${WORKBENCH_COPY_RU.bpwin.menus.standardToolbar}` : WORKBENCH_COPY_RU.bpwin.menus.standardToolbar}
+          </MenuCommand>
+          <MenuCommand onClick={() => setToolboxOpen((v) => !v)}>
+            {toolboxOpen ? `✓ ${WORKBENCH_COPY_RU.bpwin.menus.toolbox}` : WORKBENCH_COPY_RU.bpwin.menus.toolbox}
+          </MenuCommand>
           <MenuCommand onClick={handleToggleExplorer}>{toolbar.explorerToggle}</MenuCommand>
           <MenuCommand onClick={handleToggleInspector}>{toolbar.inspectorToggle}</MenuCommand>
+          <MenuCommand onClick={() => setStatusBarVisible((v) => !v)}>
+            {statusBarVisible ? `✓ ${WORKBENCH_COPY_RU.bpwin.menus.statusBar}` : WORKBENCH_COPY_RU.bpwin.menus.statusBar}
+          </MenuCommand>
           <MenuCommand disabled={readOnlyMode} onClick={handleToggleFrame}>{toolbar.frameToggle}</MenuCommand>
+          <hr className="my-1 border-slate-200" />
+          <MenuCommand testId="menu-zoom-dialog" disabled={nodeTreeOpen} onClick={() => setBpwinDialog({ kind: 'zoom' })}>
+            {WORKBENCH_COPY_RU.bpwin.menus.zoom}
+          </MenuCommand>
+          <MenuCommand disabled={nodeTreeOpen} onClick={() => handleTriggerZoom({ kind: 'fitBorder' })}>
+            {WORKBENCH_COPY_RU.bpwin.menus.zoomToBorder}
+          </MenuCommand>
           <MenuCommand onClick={toggleStatusDrawer}>{WORKBENCH_COPY_RU.statusBar.detailsShort}</MenuCommand>
         </WorkbenchMenu>
         <WorkbenchMenu label={menus.diagram} testId="diagram-menu">
+          <MenuCommand testId="menu-diagram-properties" onClick={() => setBpwinDialog({ kind: 'diagramProperties' })}>
+            {WORKBENCH_COPY_RU.bpwin.menus.diagramProperties}
+          </MenuCommand>
+          <MenuCommand testId="menu-diagram-manager" onClick={() => setBpwinDialog({ kind: 'diagramManager' })}>
+            {WORKBENCH_COPY_RU.bpwin.menus.diagramManager}
+          </MenuCommand>
+          <MenuCommand testId="menu-node-tree" onClick={() => setNodeTreeOpen((v) => !v)}>
+            {nodeTreeOpen ? `✓ ${WORKBENCH_COPY_RU.bpwin.menus.nodeTree}` : WORKBENCH_COPY_RU.bpwin.menus.nodeTree}
+          </MenuCommand>
+          <hr className="my-1 border-slate-200" />
           {canCreateChild && menuNode && !menuDecomposition && (
             <div role="group" aria-label={menus.createChild}>
               <p className="px-3 py-1 text-[11px] font-medium text-slate-500">{menus.createChild}</p>
+              <MenuCommand testId="menu-decompose-wizard" disabled={readOnlyMode}
+                onClick={() => setBpwinDialog({ kind: 'decomposeWizard', parentNode: menuNode })}>
+                {WORKBENCH_COPY_RU.bpwin.menus.decomposeWizard}
+              </MenuCommand>
               {menuNode.kind === 'activity' && (
                 <MenuCommand testId="menu-decompose-idef0" disabled={readOnlyMode}
                   onClick={() => handleDecompose(menuNode, 'icom')}>IDEF0</MenuCommand>
@@ -1064,10 +1489,57 @@ export function WorkbenchShell({
           <MenuCommand disabled={!parentDiagramOfActive} onClick={() => {
             if (parentDiagramOfActive) navigateTo(parentDiagramOfActive.id, activeParentDec?.parentNode);
           }}>{toolbar.goToParent}</MenuCommand>
+          <MenuCommand disabled={siblingDiagrams.length < 2} onClick={handleGoSibling}>{toolbar.goToSibling}</MenuCommand>
           {placementPort && textMeasurementPort && (
-            <MenuCommand disabled={readOnlyMode} onClick={() => void handleAutoLayout()}>{toolbar.autoLayout}</MenuCommand>
+            <MenuCommand disabled={readOnlyMode || nodeTreeOpen} onClick={() => void handleAutoLayout()}>{toolbar.autoLayout}</MenuCommand>
           )}
           <MenuCommand onClick={() => revalidateModel(ids)}>{toolbar.validate}</MenuCommand>
+        </WorkbenchMenu>
+        <WorkbenchMenu label={WORKBENCH_COPY_RU.bpwin.menus.dictionary} testId="dictionary-menu">
+          <MenuCommand testId="menu-dict-flows" onClick={() => setBpwinDialog({ kind: 'dictionaryEditor', initialTab: 'flows' })}>
+            {WORKBENCH_COPY_RU.bpwin.menus.dictFlows}
+          </MenuCommand>
+          <MenuCommand testId="menu-dict-stores" onClick={() => setBpwinDialog({ kind: 'dictionaryEditor', initialTab: 'stores' })}>
+            {WORKBENCH_COPY_RU.bpwin.menus.dictStores}
+          </MenuCommand>
+          <MenuCommand testId="menu-dict-externals" onClick={() => setBpwinDialog({ kind: 'dictionaryEditor', initialTab: 'externals' })}>
+            {WORKBENCH_COPY_RU.bpwin.menus.dictExternals}
+          </MenuCommand>
+          <MenuCommand testId="menu-dict-activities" onClick={() => setBpwinDialog({ kind: 'dictionaryEditor', initialTab: 'activities' })}>
+            {WORKBENCH_COPY_RU.bpwin.menus.dictActivities}
+          </MenuCommand>
+          <MenuCommand testId="menu-dict-other" onClick={() => setBpwinDialog({ kind: 'dictionaryEditor', initialTab: 'other' })}>
+            {WORKBENCH_COPY_RU.bpwin.menus.dictOther}
+          </MenuCommand>
+        </WorkbenchMenu>
+        <WorkbenchMenu label={WORKBENCH_COPY_RU.bpwin.menus.model} testId="model-menu">
+          <MenuCommand testId="menu-model-properties" onClick={() => setBpwinDialog({ kind: 'modelProperties', initialTab: 'general' })}>
+            {WORKBENCH_COPY_RU.bpwin.menus.modelProperties}
+          </MenuCommand>
+          <MenuCommand testId="menu-model-display" onClick={() => setBpwinDialog({ kind: 'modelProperties', initialTab: 'display' })}>
+            Параметры отображения…
+          </MenuCommand>
+          <MenuCommand testId="menu-consistency-report" onClick={() => setBpwinDialog({ kind: 'consistencyReport' })}>
+            {WORKBENCH_COPY_RU.bpwin.menus.consistencyReport}
+          </MenuCommand>
+          <hr className="my-1 border-slate-200" />
+          <p className="px-3 py-1 text-[11px] font-medium text-slate-500">{WORKBENCH_COPY_RU.bpwin.menus.defaultArrowType}</p>
+          {(['precedence', 'relational', 'objectFlow'] as const).map((k) => (
+            <MenuCommand key={k} onClick={() => setDefaultIdef3RelationKind(k)}>
+              {defaultIdef3RelationKind === k ? `✓ ${k}` : k}
+            </MenuCommand>
+          ))}
+        </WorkbenchMenu>
+        <WorkbenchMenu label={WORKBENCH_COPY_RU.bpwin.menus.tools} testId="tools-menu">
+          <MenuCommand onClick={() => setBpwinDialog({ kind: 'consistencyReport' })}>
+            {WORKBENCH_COPY_RU.bpwin.menus.consistencyReport}
+          </MenuCommand>
+          {createExporter && (
+            <MenuCommand onClick={() => void handleExportPdf()}>{toolbar.exportPdf}</MenuCommand>
+          )}
+          {placementPort && textMeasurementPort && (
+            <MenuCommand disabled={readOnlyMode || nodeTreeOpen} onClick={() => void handleAutoLayout()}>{toolbar.autoLayout}</MenuCommand>
+          )}
         </WorkbenchMenu>
         <WorkbenchMenu label={menus.help} testId="help-menu">
           <MenuCommand testId="quick-start-command" onClick={() => helpDialogRef.current?.showModal()}>{menus.quickStart}</MenuCommand>
@@ -1076,6 +1548,46 @@ export function WorkbenchShell({
           )}
         </WorkbenchMenu>
       </nav>
+
+      {stdToolbarOpen && (
+        <StandardToolbar
+          readOnly={readOnlyMode}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          hasSelection={Boolean(selectedEntityId)}
+          hasNodeClipboard={Boolean(nodeClipboard && nodeClipboard.length > 0)}
+          explorerOpen={explorerOpen}
+          toolboxOpen={toolboxOpen}
+          inspectorOpen={inspectorOpen}
+          frameVisible={frameVisible}
+          nodeTreeOpen={nodeTreeOpen}
+          zoomPercent={zoomPercent}
+          hasAutoLayout={Boolean(placementPort && textMeasurementPort)}
+          canSave={Boolean(repository)}
+          onNewProject={() => void handleNewProject()}
+          onOpenFiles={handleOpenFiles}
+          onSave={() => void handleSave()}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          onCopySelection={handleCopySelection}
+          onPasteClipboard={handlePasteClipboard}
+          onDeleteSelection={handleDeleteSelected}
+          onOpenDiagramManager={() => setBpwinDialog({ kind: 'diagramManager' })}
+          onToggleNodeTree={() => setNodeTreeOpen((v) => !v)}
+          onOpenGoToActivity={() => setBpwinDialog({ kind: 'goToActivity' })}
+          onZoomToBorder={() => handleTriggerZoom({ kind: 'fitBorder' })}
+          onOpenZoomDialog={() => setBpwinDialog({ kind: 'zoom' })}
+          onToggleExplorer={handleToggleExplorer}
+          onToggleToolbox={() => setToolboxOpen((v) => !v)}
+          onToggleInspector={handleToggleInspector}
+          onToggleFrame={handleToggleFrame}
+          onOpenConsistencyReport={() => setBpwinDialog({ kind: 'consistencyReport' })}
+          onAutoLayout={() => void handleAutoLayout()}
+          onExportSvg={() => void handleExportFile({ format: 'svg', scope: { kind: 'diagram', diagramId: activeDiagramId } })}
+          onExportPdf={() => void handleExportPdf()}
+          onOpenSearch={() => searchDialogRef.current?.showModal()}
+        />
+      )}
 
       <input ref={fileInputRef} type="file" accept=".json,.bpw.json,application/json" hidden
         onChange={(event) => void handleImportFile(event)} />
@@ -1112,15 +1624,33 @@ export function WorkbenchShell({
             <section aria-label={toolbar.savedProjects} className="mt-2 border-y border-slate-200 py-2">
               <h2 className="mx-3 mb-1 text-xs font-semibold text-slate-500">{toolbar.savedProjects}</h2>
               {projectListFailed && <p role="status" className="mx-3 text-xs text-amber-900">{toolbar.projectListFailed}</p>}
-              <ul className="max-h-28 overflow-auto">
+              <ul className="max-h-36 overflow-auto">
                 {savedProjects.map((project) => (
-                  <li key={project.id}>
-                    <button type="button" className="workbench-file-action"
+                  <li key={project.id} className="flex items-center gap-1">
+                    <button type="button" className="workbench-file-action min-w-0 flex-1 justify-between"
                       disabled={project.id === document.id} data-testid={`open-saved-${project.id}`}
                       onClick={() => { fileDialogRef.current?.close(); void handleOpenSavedProject(project.id); }}>
-                      <FileText size={16} aria-hidden="true" className="shrink-0" />
-                      <span className="truncate" title={project.title}>{project.title}</span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <FileText size={16} aria-hidden="true" className="shrink-0" />
+                        <span className="truncate" title={project.title}>{project.title}</span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] text-slate-500">
+                        r{project.revision} · {formatShortUpdatedAt(project.updatedAt)}
+                      </span>
                     </button>
+                    {repository && (
+                      <button
+                        type="button"
+                        data-testid={`delete-saved-${project.id}`}
+                        title={toolbar.deleteProject}
+                        aria-label={`${toolbar.deleteProject}: ${project.title}`}
+                        disabled={project.id === document.id || readOnlyMode}
+                        onClick={() => void handleDeleteSavedProject(project)}
+                        className="workbench-button shrink-0 text-slate-500 hover:text-red-700"
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -1148,6 +1678,57 @@ export function WorkbenchShell({
             </>
           )}
         </div>
+      </dialog>
+      <dialog ref={importConflictDialogRef} data-testid="import-conflict-dialog" aria-labelledby="import-conflict-title"
+        className="workbench-dialog w-[min(28rem,calc(100%-2rem))]">
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
+          <h1 id="import-conflict-title" className="text-sm font-semibold">{toolbar.importConflictTitle}</h1>
+          <button type="button" className="workbench-button" aria-label={toolbar.closePanel}
+            onClick={() => { importConflictDialogRef.current?.close(); setImportConflict(null); }}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        {importConflict && (
+          <div className="space-y-3 p-4 text-xs text-slate-700">
+            <p>{toolbar.importConflictBody}</p>
+            <div className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-2.5">
+              <div>
+                <span className="font-semibold">{toolbar.importConflictExisting}:</span>{' '}
+                {importConflict.existingSummary.title} (рев. {importConflict.existingSummary.revision})
+              </div>
+              <div>
+                <span className="font-semibold">{toolbar.importConflictImported}:</span>{' '}
+                {importConflict.importedDoc.meta.title} (рев. {importConflict.importedDoc.revision})
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5 pt-1">
+              <button
+                type="button"
+                data-testid="import-conflict-copy"
+                onClick={() => void handleImportConflictCopy()}
+                className="workbench-button workbench-button-primary w-full justify-center"
+              >
+                {toolbar.importConflictCopy}
+              </button>
+              <button
+                type="button"
+                data-testid="import-conflict-overwrite"
+                onClick={() => void handleImportConflictOverwrite()}
+                className="workbench-button w-full justify-center border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+              >
+                {toolbar.importConflictOverwrite}
+              </button>
+              <button
+                type="button"
+                data-testid="import-conflict-cancel"
+                onClick={() => { importConflictDialogRef.current?.close(); setImportConflict(null); }}
+                className="workbench-button w-full justify-center border-slate-200"
+              >
+                {toolbar.importConflictCancel}
+              </button>
+            </div>
+          </div>
+        )}
       </dialog>
       <ModelSearch dialogRef={searchDialogRef} model={model} codes={displayCodes} onChoose={navigateTo} />
       <dialog ref={helpDialogRef} data-testid="quick-start-dialog" aria-labelledby="quick-start-title"
@@ -1335,22 +1916,44 @@ export function WorkbenchShell({
               if (compactLayout) setMobilePanel('inspector');
             }}
             onInsertExistingActor={handleInsertExistingActor}
+            onOpenNodeTree={() => setNodeTreeOpen(true)}
+            onOpenDictionaryEditor={() => setBpwinDialog({ kind: 'dictionaryEditor', initialTab: 'flows' })}
+            onOpenDecomposeWizard={(n) => setBpwinDialog({ kind: 'decomposeWizard', parentNode: n })}
             onCollapse={compactLayout ? () => setMobilePanel(null) : toggleExplorer}
           />
           </div>
         )}
 
-        {activeDiagram && (
+        {activeDiagram && toolboxOpen && (
           <ToolboxPalette
             notation={activeDiagram.notation}
             activeTool={activeTool}
             selectedJunctionOp={selectedJunctionOp}
+            defaultIdef3RelationKind={defaultIdef3RelationKind}
             hasAutoLayout={Boolean(placementPort && textMeasurementPort)}
             readOnly={readOnlyMode}
+            canGoParent={Boolean(parentDiagramOfActive)}
+            canGoOrDecomposeChild={Boolean(
+              selectedChildDec ||
+                (!readOnlyMode &&
+                  (selectedNode ?? contextBlock) &&
+                  ((selectedNode ?? contextBlock)!.kind === 'activity' ||
+                    (selectedNode ?? contextBlock)!.kind === 'process' ||
+                    (selectedNode ?? contextBlock)!.kind === 'uow')),
+            )}
+            canGoSibling={siblingDiagrams.length >= 2}
             onSelectTool={setActiveTool}
             onCreateBoundary={handleCreateBoundary}
             onChangeJunctionOp={setSelectedJunctionOp}
+            onOpenJunctionPicker={() => setBpwinDialog({ kind: 'junctionPicker' })}
+            onChangeDefaultIdef3RelationKind={setDefaultIdef3RelationKind}
             onAutoLayout={() => void handleAutoLayout()}
+            onGoParent={() => {
+              if (parentDiagramOfActive) navigateTo(parentDiagramOfActive.id, activeParentDec?.parentNode);
+            }}
+            onGoOrDecomposeChild={handleToolboxChild}
+            onGoSibling={handleGoSibling}
+            onOpenDictionary={() => setBpwinDialog({ kind: 'dictionaryEditor', initialTab: 'flows' })}
           />
         )}
 
@@ -1359,23 +1962,47 @@ export function WorkbenchShell({
           aria-label={WORKBENCH_COPY_RU.canvas.regionLabel}
           className="relative min-w-0 flex-1 overflow-hidden"
         >
-          {activeDiagram && (
-            <DiagramCanvas
-              key={openId}
-              document={document}
-              activeDiagram={activeDiagram}
-              routes={routesByDiagram[activeDiagram.id]}
-              diagnostics={validation.issues}
-              selectedEntityId={selectedEntityId}
-              activeTool={activeTool}
-              readOnly={readOnlyMode}
-              focusRequest={focusRequest}
-              onSelectEntity={setSelectedEntity}
+          {nodeTreeOpen ? (
+            <NodeTreeView
+              model={model}
+              activeDiagramId={activeDiagramId}
+              onSelectDiagram={navigateTo}
+              onClose={() => setNodeTreeOpen(false)}
+            />
+          ) : (
+            activeDiagram && (
+              <DiagramCanvas
+                key={openId}
+                document={document}
+                activeDiagram={activeDiagram}
+                routes={routesByDiagram[activeDiagram.id]}
+                diagnostics={validation.issues}
+                selectedEntityId={selectedEntityId}
+                selectedEntityIds={selectedEntityIds}
+                activeTool={activeTool}
+                readOnly={readOnlyMode}
+                focusRequest={focusRequest}
+                displayOptions={displayOptions}
+                zoomRequest={zoomRequest}
+                onZoomChange={setZoomPercent}
+                onOpenObjectProperties={(id) => setBpwinDialog({ kind: 'objectProperties', entityId: id })}
+                onOpenDecomposeWizard={(n) => setBpwinDialog({ kind: 'decomposeWizard', parentNode: n })}
+                onOpenTunnelDialog={(target) => setBpwinDialog({ kind: 'tunnelEditor', target })}
+                onCopySelection={handleCopySelection}
+                onSelectEntity={setSelectedEntity}
+              onSelectEntities={setSelectedEntities}
               onCommitNodeMove={(nodeId, nextBounds) => {
                 dispatchWithMark({
                   kind: 'moveNodes',
                   diagram: activeDiagram.id,
                   bounds: { [nodeId]: nextBounds },
+                });
+              }}
+              onCommitNodesMove={(boundsMap) => {
+                dispatchWithMark({
+                  kind: 'moveNodes',
+                  diagram: activeDiagram.id,
+                  bounds: boundsMap,
                 });
               }}
               onCommitAnchorMove={(anchorId: BoundaryId | VertexId, point: Point) => {
@@ -1389,9 +2016,64 @@ export function WorkbenchShell({
               onOpenDiagram={navigateTo}
               onPlaceToolAt={handleCreateNodeWithTool}
               onPermissiveConnect={handlePermissiveConnect}
+              onReconnectEnd={(endId, nextAt, order) => {
+                dispatchWithMark({
+                  kind: 'reconnect',
+                  diagram: activeDiagram.id,
+                  end: endId,
+                  at: nextAt,
+                  order,
+                });
+              }}
+              onCommitEdgeWaypoints={(relationId, waypoints) => {
+                dispatchWithMark({
+                  kind: 'updateRelation',
+                  diagram: activeDiagram.id,
+                  relation: relationId,
+                  waypoints: [...waypoints],
+                });
+              }}
+              onCommitEdgeLabelAt={(relationId, labelAt) => {
+                dispatchWithMark({
+                  kind: 'updateRelation',
+                  diagram: activeDiagram.id,
+                  relation: relationId,
+                  labelAt,
+                });
+              }}
+              onInlineRename={handleInlineRename}
+              onTogglePinNode={(nodeId, pinned) => {
+                dispatchWithMark({
+                  kind: 'updateDiagram',
+                  diagram: activeDiagram.id,
+                  pinNodes: { [nodeId]: pinned },
+                });
+              }}
+              onDeleteSelectionIds={handleDeleteSelectionIds}
+              onDecomposeNode={handleDecompose}
+              onCreateBoundaryAt={handleCreateBoundaryAt}
+              onAutoLayout={
+                placementPort && textMeasurementPort
+                  ? () => void handleAutoLayout()
+                  : undefined
+              }
+              onSetTunnelEnd={(endId, tunnelBelow) => {
+                dispatchWithMark({
+                  kind: 'setTunnel',
+                  diagram: activeDiagram.id,
+                  target: { end: endId, tunnelBelow },
+                });
+              }}
+              onSetTunnelBoundary={(boundaryId, tunnelAbove) => {
+                dispatchWithMark({
+                  kind: 'setTunnel',
+                  diagram: activeDiagram.id,
+                  target: { boundary: boundaryId, tunnelAbove },
+                });
+              }}
             />
-          )}
-          {activeDiagram?.nodes.length === 0 && activeTool === 'select' && !readOnlyMode && (
+          ))}
+          {!nodeTreeOpen && activeDiagram?.nodes.length === 0 && activeTool === 'select' && !readOnlyMode && (
             <div className="absolute inset-x-2 top-2 z-10 flex justify-center">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs text-slate-700 shadow-sm">
                 <span>{menus.emptyDiagram}</span>
@@ -1404,11 +2086,17 @@ export function WorkbenchShell({
               </div>
             </div>
           )}
-          {activeTool !== 'select' && !readOnlyMode && (
+          {!nodeTreeOpen && activeTool !== 'select' && !readOnlyMode && (
             <div className="absolute inset-x-2 top-2 z-10 flex justify-center">
               <div role="status" className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs text-slate-700 shadow-sm">
-                <span>{activeTool === 'connect' ? toolbar.connect : toolbar.place}</span>
-                {activeTool !== 'connect' && (
+                <span>
+                  {activeTool === 'connect'
+                    ? toolbar.connect
+                    : activeTool === 'tunnel'
+                      ? 'Щёлкните по границе или стрелке на диаграмме для настройки туннеля'
+                      : toolbar.place}
+                </span>
+                {activeTool !== 'connect' && activeTool !== 'tunnel' && (
                   <button type="button" data-testid="place-automatically-button" className="workbench-button text-blue-700"
                     onClick={() => handleCreateNodeWithTool()}>
                     {toolbar.placeAutomatically}
@@ -1430,6 +2118,7 @@ export function WorkbenchShell({
             model={model}
             activeDiagram={activeDiagram}
             selectedEntityId={selectedEntityId}
+            readOnly={readOnlyMode}
             clock={clock}
             ids={ids}
             titleDraft={titleDraft}
@@ -1437,6 +2126,8 @@ export function WorkbenchShell({
             onCommitProjectTitle={handleTitleCommit}
             onDispatch={dispatchWithMark}
             onDecompose={(policy) => { if (selectedNode) handleDecompose(selectedNode, policy); }}
+            onReplaceDecomposition={handleReplaceDecomposition}
+            onDeleteDecomposition={handleDeleteDecomposition}
             onOpenDiagram={navigateTo}
             onDeleteSelected={handleDeleteSelected}
             onCollapse={compactLayout ? () => setMobilePanel(null) : toggleInspector}
@@ -1446,6 +2137,7 @@ export function WorkbenchShell({
       </div>
 
       {/* Persistent Status Bar & Expandable Diagnostics Drawer */}
+      {statusBarVisible && (
       <footer
         data-testid="workbench-status-bar"
         aria-label={WORKBENCH_COPY_RU.statusBar.regionLabel}
@@ -1592,6 +2284,132 @@ export function WorkbenchShell({
           </button>
         </div>
       </footer>
+      )}
+
+      {/* BPwin 4.1 Modal Dialogs */}
+      <DecomposeWizardDialog
+        open={bpwinDialog.kind === 'decomposeWizard'}
+        parentNode={bpwinDialog.kind === 'decomposeWizard' ? bpwinDialog.parentNode : null}
+        model={model}
+        parentDiagramNotation={
+          bpwinDialog.kind === 'decomposeWizard'
+            ? model?.diagrams.find((d) =>
+                d.nodes.some((n) => n.id === bpwinDialog.parentNode.id),
+              )?.notation
+            : activeDiagram?.notation
+        }
+        ids={ids}
+        readOnly={readOnlyMode}
+        onSubmit={(action, childId) => {
+          if (dispatchWithMark(action)) navigateTo(childId);
+        }}
+        onClose={() => setBpwinDialog({ kind: 'none' })}
+      />
+      <GoToActivityDialog
+        open={bpwinDialog.kind === 'goToActivity'}
+        model={model}
+        onSelectNode={(dId, nId) => navigateTo(dId, nId)}
+        onClose={() => setBpwinDialog({ kind: 'none' })}
+      />
+      <DiagramManagerDialog
+        open={bpwinDialog.kind === 'diagramManager'}
+        model={model}
+        activeDiagramId={activeDiagramId}
+        readOnly={readOnlyMode}
+        onGoToDiagram={(dId) => navigateTo(dId)}
+        onDeleteDiagram={(d) => {
+          const dec = model?.decompositions.find((item) => item.child === d.id);
+          if (dec) handleDeleteDecomposition(dec);
+        }}
+        onClose={() => setBpwinDialog({ kind: 'none' })}
+      />
+      <ZoomDialog
+        open={bpwinDialog.kind === 'zoom'}
+        currentPercent={zoomPercent}
+        onApplyZoom={handleTriggerZoom}
+        onClose={() => setBpwinDialog({ kind: 'none' })}
+      />
+      <SelectJunctionTypeDialog
+        open={bpwinDialog.kind === 'junctionPicker'}
+        currentOp={selectedJunctionOp}
+        onSelectOp={(op) => setSelectedJunctionOp(op)}
+        onClose={() => setBpwinDialog({ kind: 'none' })}
+      />
+      <BorderArrowTunnelDialog
+        open={bpwinDialog.kind === 'tunnelEditor'}
+        target={bpwinDialog.kind === 'tunnelEditor' ? bpwinDialog.target : null}
+        diagram={activeDiagram}
+        onSetTunnelBoundary={(boundaryId, tunnelAbove) => {
+          if (!activeDiagram) return;
+          dispatchWithMark({
+            kind: 'setTunnel',
+            diagram: activeDiagram.id,
+            target: { boundary: boundaryId, tunnelAbove },
+          });
+        }}
+        onSetTunnelEnd={(endId, tunnelBelow) => {
+          if (!activeDiagram) return;
+          dispatchWithMark({
+            kind: 'setTunnel',
+            diagram: activeDiagram.id,
+            target: { end: endId, tunnelBelow },
+          });
+        }}
+        onClose={() => setBpwinDialog({ kind: 'none' })}
+      />
+      <ConsistencyReportDialog
+        open={bpwinDialog.kind === 'consistencyReport'}
+        model={model}
+        issues={validation.issues}
+        onSelectDiagnostic={openDiagnosticSubject}
+        onRevalidate={() => revalidateModel(ids)}
+        onClose={() => setBpwinDialog({ kind: 'none' })}
+      />
+      <ModelPropertiesDialog
+        open={bpwinDialog.kind === 'modelProperties'}
+        initialTab={
+          bpwinDialog.kind === 'modelProperties' ? (bpwinDialog.initialTab ?? 'general') : 'general'
+        }
+        document={document}
+        activeDiagram={activeDiagram}
+        displayOptions={displayOptions}
+        readOnly={readOnlyMode}
+        onChangeDisplayOptions={setDisplayOptions}
+        onDispatch={dispatchWithMark}
+        onRenameProject={(next) => {
+          hasUserMutatedRef.current = true;
+          renameProject(next, clock, ids);
+        }}
+        onClose={() => setBpwinDialog({ kind: 'none' })}
+      />
+      <DiagramPropertiesDialog
+        open={bpwinDialog.kind === 'diagramProperties'}
+        activeDiagram={activeDiagram}
+        document={document}
+        readOnly={readOnlyMode}
+        onDispatch={dispatchWithMark}
+        onClose={() => setBpwinDialog({ kind: 'none' })}
+      />
+      <DictionaryEditorDialog
+        open={bpwinDialog.kind === 'dictionaryEditor'}
+        initialTab={
+          bpwinDialog.kind === 'dictionaryEditor' ? (bpwinDialog.initialTab ?? 'flows') : 'flows'
+        }
+        model={model}
+        ids={ids}
+        readOnly={readOnlyMode}
+        onDispatch={dispatchWithMark}
+        onClose={() => setBpwinDialog({ kind: 'none' })}
+      />
+      <ObjectPropertiesDialog
+        open={bpwinDialog.kind === 'objectProperties'}
+        entityId={bpwinDialog.kind === 'objectProperties' ? bpwinDialog.entityId : null}
+        activeDiagram={activeDiagram}
+        model={model}
+        readOnly={readOnlyMode}
+        onDispatch={dispatchWithMark}
+        onClose={() => setBpwinDialog({ kind: 'none' })}
+      />
     </div>
   );
 }
