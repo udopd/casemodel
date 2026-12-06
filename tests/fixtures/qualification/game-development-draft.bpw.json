@@ -1,0 +1,5752 @@
+{
+  "format": "casemodel.bpw",
+  "schemaVersion": 1,
+  "appVersion": "0.1.0",
+  "id": "q-project-draft",
+  "revision": 0,
+  "meta": {
+    "title": "Разработка компьютерной игры — нарушения нотации",
+    "createdAt": "2026-12-02T12:00:00Z",
+    "updatedAt": "2026-12-02T12:00:00Z"
+  },
+  "models": [
+    {
+      "kind": "process",
+      "id": "q-model",
+      "title": "Разработка компьютерной игры",
+      "purpose": "Проследить путь от гипотезы до поддержки опубликованной игры.\nПроверить декомпозицию и обмен данными между этапами.",
+      "viewpoint": "Руководитель игровой команды",
+      "author": "Учебный пример CASEMODEL",
+      "root": "q-context",
+      "diagrams": [
+        {
+          "id": "q-context",
+          "notation": "IDEF0",
+          "title": "Разработка компьютерной игры",
+          "nodes": [
+            {
+              "id": "q-context-n-a0",
+              "kind": "activity",
+              "name": "Разработка компьютерной игры"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-context-r-left",
+              "from": {
+                "id": "q-context-r-left-from",
+                "at": {
+                  "boundary": "q-context-b-left"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-context-r-left-to",
+                "at": {
+                  "node": "q-context-n-a0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-context-r-left-network",
+              "concept": "q-concept-idea"
+            },
+            {
+              "id": "q-context-r-top",
+              "from": {
+                "id": "q-context-r-top-from",
+                "at": {
+                  "boundary": "q-context-b-top"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-context-r-top-to",
+                "at": {
+                  "node": "q-context-n-a0",
+                  "side": "top"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-context-r-top-network",
+              "concept": "q-concept-policy"
+            },
+            {
+              "id": "q-context-r-right",
+              "from": {
+                "id": "q-context-r-right-from",
+                "at": {
+                  "node": "q-context-n-a0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-context-r-right-to",
+                "at": {
+                  "boundary": "q-context-b-right"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-context-r-right-network",
+              "concept": "q-concept-game"
+            },
+            {
+              "id": "q-context-r-bottom",
+              "from": {
+                "id": "q-context-r-bottom-from",
+                "at": {
+                  "boundary": "q-context-b-bottom"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-context-r-bottom-to",
+                "at": {
+                  "node": "q-context-n-a0",
+                  "side": "bottom"
+                },
+                "order": 0,
+                "tunnelBelow": true
+              },
+              "kind": "segment",
+              "network": "q-context-r-bottom-network",
+              "concept": "q-concept-team"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-context-b-left",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-idea",
+              "origin": "authored"
+            },
+            {
+              "id": "q-context-b-top",
+              "side": "top",
+              "order": 0,
+              "concept": "q-concept-policy",
+              "origin": "authored"
+            },
+            {
+              "id": "q-context-b-right",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-game",
+              "origin": "authored"
+            },
+            {
+              "id": "q-context-b-bottom",
+              "side": "bottom",
+              "order": 0,
+              "concept": "q-concept-team",
+              "origin": "authored"
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-context-r-left-network",
+              "vertices": []
+            },
+            {
+              "id": "q-context-r-top-network",
+              "vertices": []
+            },
+            {
+              "id": "q-context-r-right-network",
+              "vertices": []
+            },
+            {
+              "id": "q-context-r-bottom-network",
+              "vertices": []
+            }
+          ]
+        },
+        {
+          "id": "q-lifecycle",
+          "notation": "IDEF0",
+          "title": "Жизненный цикл разработки компьютерной игры",
+          "nodes": [
+            {
+              "id": "q-lifecycle-n-0",
+              "kind": "activity",
+              "name": "Подготовить план"
+            },
+            {
+              "id": "q-lifecycle-n-1",
+              "kind": "activity",
+              "name": "Произвести игру"
+            },
+            {
+              "id": "q-lifecycle-n-2",
+              "kind": "activity",
+              "name": "Провести тестирование"
+            },
+            {
+              "id": "q-lifecycle-n-3",
+              "kind": "activity",
+              "name": "Подготовить релиз"
+            },
+            {
+              "id": "q-lifecycle-n-4",
+              "kind": "activity",
+              "name": "Поддерживать игру"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-lifecycle-r-sequence-0",
+              "from": {
+                "id": "q-lifecycle-r-sequence-0-from",
+                "at": {
+                  "node": "q-lifecycle-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-lifecycle-r-sequence-0-to",
+                "at": {
+                  "node": "q-lifecycle-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-lifecycle-r-sequence-0-network",
+              "concept": "q-concept-lifecycle-result-0"
+            },
+            {
+              "id": "q-lifecycle-r-sequence-1",
+              "from": {
+                "id": "q-lifecycle-r-sequence-1-from",
+                "at": {
+                  "node": "q-lifecycle-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-lifecycle-r-sequence-1-to",
+                "at": {
+                  "node": "q-lifecycle-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-lifecycle-r-sequence-1-network",
+              "concept": "q-concept-lifecycle-result-1"
+            },
+            {
+              "id": "q-lifecycle-r-sequence-2",
+              "from": {
+                "id": "q-lifecycle-r-sequence-2-from",
+                "at": {
+                  "node": "q-lifecycle-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-lifecycle-r-sequence-2-to",
+                "at": {
+                  "node": "q-lifecycle-n-3",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-lifecycle-r-sequence-2-network",
+              "concept": "q-concept-lifecycle-result-2"
+            },
+            {
+              "id": "q-lifecycle-r-sequence-3",
+              "from": {
+                "id": "q-lifecycle-r-sequence-3-from",
+                "at": {
+                  "node": "q-lifecycle-n-3",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-lifecycle-r-sequence-3-to",
+                "at": {
+                  "node": "q-lifecycle-n-4",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-lifecycle-r-sequence-3-network",
+              "concept": "q-concept-lifecycle-result-3"
+            },
+            {
+              "id": "q-lifecycle-r-q-context-r-left-to",
+              "from": {
+                "id": "q-lifecycle-r-q-context-r-left-to-from",
+                "at": {
+                  "boundary": "q-lifecycle-b-q-context-r-left-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-lifecycle-r-q-context-r-left-to-to",
+                "at": {
+                  "node": "q-lifecycle-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-lifecycle-r-q-context-r-left-to-network",
+              "concept": "q-concept-idea"
+            },
+            {
+              "id": "q-lifecycle-r-q-context-r-top-to",
+              "from": {
+                "id": "q-lifecycle-r-q-context-r-top-to-from",
+                "at": {
+                  "boundary": "q-lifecycle-b-q-context-r-top-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-lifecycle-r-q-context-r-top-to-to",
+                "at": {
+                  "node": "q-lifecycle-n-0",
+                  "side": "top"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-lifecycle-r-q-context-r-top-to-network",
+              "concept": "q-concept-policy"
+            },
+            {
+              "id": "q-lifecycle-r-q-context-r-right-from",
+              "from": {
+                "id": "q-lifecycle-r-q-context-r-right-from-from",
+                "at": {
+                  "node": "q-lifecycle-n-4",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-lifecycle-r-q-context-r-right-from-to",
+                "at": {
+                  "boundary": "q-lifecycle-b-q-context-r-right-from"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-lifecycle-r-q-context-r-right-from-network",
+              "concept": "q-concept-game"
+            },
+            {
+              "id": "q-lifecycle-r-local-tooling",
+              "from": {
+                "id": "q-lifecycle-r-local-tooling-from",
+                "at": {
+                  "boundary": "q-lifecycle-b-tooling"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-lifecycle-r-local-tooling-to",
+                "at": {
+                  "node": "q-lifecycle-n-1",
+                  "side": "bottom"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-lifecycle-r-local-tooling-network",
+              "concept": "q-concept-team"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-lifecycle-b-q-context-r-left-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-idea",
+              "origin": "authored"
+            },
+            {
+              "id": "q-lifecycle-b-q-context-r-top-to",
+              "side": "top",
+              "order": 0,
+              "concept": "q-concept-policy",
+              "origin": "authored"
+            },
+            {
+              "id": "q-lifecycle-b-q-context-r-right-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-game",
+              "origin": "authored"
+            },
+            {
+              "id": "q-lifecycle-b-tooling",
+              "side": "bottom",
+              "order": 0,
+              "concept": "q-concept-team",
+              "origin": "authored",
+              "tunnelAbove": true
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-lifecycle-r-sequence-0-network",
+              "vertices": []
+            },
+            {
+              "id": "q-lifecycle-r-sequence-1-network",
+              "vertices": []
+            },
+            {
+              "id": "q-lifecycle-r-sequence-2-network",
+              "vertices": []
+            },
+            {
+              "id": "q-lifecycle-r-sequence-3-network",
+              "vertices": []
+            },
+            {
+              "id": "q-lifecycle-r-q-context-r-left-to-network",
+              "vertices": []
+            },
+            {
+              "id": "q-lifecycle-r-q-context-r-top-to-network",
+              "vertices": []
+            },
+            {
+              "id": "q-lifecycle-r-q-context-r-right-from-network",
+              "vertices": []
+            },
+            {
+              "id": "q-lifecycle-r-local-tooling-network",
+              "vertices": []
+            }
+          ]
+        },
+        {
+          "id": "q-plan",
+          "notation": "IDEF0",
+          "title": "Подготовить план",
+          "nodes": [
+            {
+              "id": "q-plan-n-0",
+              "kind": "activity",
+              "name": "Исследовать рынок"
+            },
+            {
+              "id": "q-plan-n-1",
+              "kind": "activity",
+              "name": "Согласовать объём и бюджет"
+            },
+            {
+              "id": "q-plan-n-2",
+              "kind": "activity",
+              "name": "Запланировать производство и контрольные точки"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-plan-r-sequence-0",
+              "from": {
+                "id": "q-plan-r-sequence-0-from",
+                "at": {
+                  "node": "q-plan-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-plan-r-sequence-0-to",
+                "at": {
+                  "node": "q-plan-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-plan-r-sequence-0-network",
+              "concept": "q-concept-plan-result-0"
+            },
+            {
+              "id": "q-plan-r-sequence-1",
+              "from": {
+                "id": "q-plan-r-sequence-1-from",
+                "at": {
+                  "node": "q-plan-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-plan-r-sequence-1-to",
+                "at": {
+                  "node": "q-plan-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-plan-r-sequence-1-network",
+              "concept": "q-concept-plan-result-1"
+            },
+            {
+              "id": "q-plan-r-q-lifecycle-r-sequence-0-from",
+              "from": {
+                "id": "q-plan-r-q-lifecycle-r-sequence-0-from-from",
+                "at": {
+                  "node": "q-plan-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-plan-r-q-lifecycle-r-sequence-0-from-to",
+                "at": {
+                  "boundary": "q-plan-b-q-lifecycle-r-sequence-0-from"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-plan-r-q-lifecycle-r-sequence-0-from-network",
+              "concept": "q-concept-lifecycle-result-0"
+            },
+            {
+              "id": "q-plan-r-q-lifecycle-r-q-context-r-left-to-to",
+              "from": {
+                "id": "q-plan-r-q-lifecycle-r-q-context-r-left-to-to-from",
+                "at": {
+                  "boundary": "q-plan-b-q-lifecycle-r-q-context-r-left-to-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-plan-r-q-lifecycle-r-q-context-r-left-to-to-to",
+                "at": {
+                  "node": "q-plan-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-plan-r-q-lifecycle-r-q-context-r-left-to-to-network",
+              "concept": "q-concept-idea"
+            },
+            {
+              "id": "q-plan-r-q-lifecycle-r-q-context-r-top-to-to",
+              "from": {
+                "id": "q-plan-r-q-lifecycle-r-q-context-r-top-to-to-from",
+                "at": {
+                  "boundary": "q-plan-b-q-lifecycle-r-q-context-r-top-to-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-plan-r-q-lifecycle-r-q-context-r-top-to-to-to",
+                "at": {
+                  "node": "q-plan-n-0",
+                  "side": "top"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-plan-r-q-lifecycle-r-q-context-r-top-to-to-network",
+              "concept": "q-concept-policy"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-plan-b-q-lifecycle-r-sequence-0-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-lifecycle-result-0",
+              "origin": "authored"
+            },
+            {
+              "id": "q-plan-b-q-lifecycle-r-q-context-r-left-to-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-idea",
+              "origin": "authored"
+            },
+            {
+              "id": "q-plan-b-q-lifecycle-r-q-context-r-top-to-to",
+              "side": "top",
+              "order": 0,
+              "concept": "q-concept-policy",
+              "origin": "authored"
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-plan-r-sequence-0-network",
+              "vertices": []
+            },
+            {
+              "id": "q-plan-r-sequence-1-network",
+              "vertices": []
+            },
+            {
+              "id": "q-plan-r-q-lifecycle-r-sequence-0-from-network",
+              "vertices": []
+            },
+            {
+              "id": "q-plan-r-q-lifecycle-r-q-context-r-left-to-to-network",
+              "vertices": []
+            },
+            {
+              "id": "q-plan-r-q-lifecycle-r-q-context-r-top-to-to-network",
+              "vertices": []
+            }
+          ]
+        },
+        {
+          "id": "q-market",
+          "notation": "DFD",
+          "title": "Исследовать рынок",
+          "nodes": [
+            {
+              "id": "q-market-n-external",
+              "kind": "external",
+              "concept": "q-concept-players"
+            },
+            {
+              "id": "q-market-n-capture",
+              "kind": "process",
+              "name": "Собрать отзывы и открытые данные о рынке"
+            },
+            {
+              "id": "q-market-n-store",
+              "kind": "store",
+              "concept": "q-concept-observations"
+            },
+            {
+              "id": "q-market-n-report",
+              "kind": "process",
+              "name": "Сопоставить наблюдения и подготовить рекомендации"
+            },
+            {
+              "id": "q-market-n-archive",
+              "kind": "store",
+              "concept": "q-concept-archive"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-market-r-data-0",
+              "from": {
+                "id": "q-market-r-data-0-from",
+                "at": {
+                  "node": "q-market-n-external",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-market-r-data-0-to",
+                "at": {
+                  "node": "q-market-n-capture",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-feedback"
+            },
+            {
+              "id": "q-market-r-data-1",
+              "from": {
+                "id": "q-market-r-data-1-from",
+                "at": {
+                  "node": "q-market-n-capture",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-market-r-data-1-to",
+                "at": {
+                  "node": "q-market-n-store",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-feedback"
+            },
+            {
+              "id": "q-market-r-data-2",
+              "from": {
+                "id": "q-market-r-data-2-from",
+                "at": {
+                  "node": "q-market-n-store",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-market-r-data-2-to",
+                "at": {
+                  "node": "q-market-n-report",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-feedback"
+            },
+            {
+              "id": "q-market-r-data-3",
+              "from": {
+                "id": "q-market-r-data-3-from",
+                "at": {
+                  "node": "q-market-n-report",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-market-r-data-3-to",
+                "at": {
+                  "node": "q-market-n-archive",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-report"
+            },
+            {
+              "id": "q-market-r-data-4",
+              "from": {
+                "id": "q-market-r-data-4-from",
+                "at": {
+                  "node": "q-market-n-archive",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-market-r-data-4-to",
+                "at": {
+                  "node": "q-market-n-capture",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-report"
+            },
+            {
+              "id": "q-market-r-data-5",
+              "from": {
+                "id": "q-market-r-data-5-from",
+                "at": {
+                  "node": "q-market-n-capture",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-market-r-data-5-to",
+                "at": {
+                  "node": "q-market-n-external",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-report"
+            },
+            {
+              "id": "q-market-r-q-plan-r-sequence-0-from",
+              "from": {
+                "id": "q-market-r-q-plan-r-sequence-0-from-from",
+                "at": {
+                  "node": "q-market-n-report",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-market-r-q-plan-r-sequence-0-from-to",
+                "at": {
+                  "boundary": "q-market-b-q-plan-r-sequence-0-from"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-plan-result-0"
+            },
+            {
+              "id": "q-market-r-q-plan-r-q-lifecycle-r-q-context-r-left-to-to-to",
+              "from": {
+                "id": "q-market-r-q-plan-r-q-lifecycle-r-q-context-r-left-to-to-to-from",
+                "at": {
+                  "boundary": "q-market-b-q-plan-r-q-lifecycle-r-q-context-r-left-to-to-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-market-r-q-plan-r-q-lifecycle-r-q-context-r-left-to-to-to-to",
+                "at": {
+                  "node": "q-market-n-capture",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-idea"
+            },
+            {
+              "id": "q-market-r-draft-store",
+              "from": {
+                "id": "q-market-r-draft-store-from",
+                "at": {
+                  "node": "q-market-n-store",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-market-r-draft-store-to",
+                "at": {
+                  "node": "q-market-n-archive",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-feedback"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-market-b-q-plan-r-sequence-0-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-plan-result-0",
+              "origin": "authored"
+            },
+            {
+              "id": "q-market-b-q-plan-r-q-lifecycle-r-q-context-r-left-to-to-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-idea",
+              "origin": "authored"
+            }
+          ],
+          "networks": []
+        },
+        {
+          "id": "q-samples",
+          "notation": "DFD",
+          "title": "Проверка источников рыночных данных",
+          "nodes": [
+            {
+              "id": "q-samples-n-external",
+              "kind": "external",
+              "concept": "q-concept-players"
+            },
+            {
+              "id": "q-samples-n-capture",
+              "kind": "process",
+              "name": "Собрать и очистить входные данные"
+            },
+            {
+              "id": "q-samples-n-store",
+              "kind": "store",
+              "concept": "q-concept-observations"
+            },
+            {
+              "id": "q-samples-n-report",
+              "kind": "process",
+              "name": "Сопоставить наблюдения и подготовить рекомендации"
+            },
+            {
+              "id": "q-samples-n-archive",
+              "kind": "store",
+              "concept": "q-concept-archive"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-samples-r-data-0",
+              "from": {
+                "id": "q-samples-r-data-0-from",
+                "at": {
+                  "node": "q-samples-n-external",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-samples-r-data-0-to",
+                "at": {
+                  "node": "q-samples-n-capture",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-feedback"
+            },
+            {
+              "id": "q-samples-r-data-1",
+              "from": {
+                "id": "q-samples-r-data-1-from",
+                "at": {
+                  "node": "q-samples-n-capture",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-samples-r-data-1-to",
+                "at": {
+                  "node": "q-samples-n-store",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-feedback"
+            },
+            {
+              "id": "q-samples-r-data-2",
+              "from": {
+                "id": "q-samples-r-data-2-from",
+                "at": {
+                  "node": "q-samples-n-store",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-samples-r-data-2-to",
+                "at": {
+                  "node": "q-samples-n-report",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-feedback"
+            },
+            {
+              "id": "q-samples-r-data-3",
+              "from": {
+                "id": "q-samples-r-data-3-from",
+                "at": {
+                  "node": "q-samples-n-report",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-samples-r-data-3-to",
+                "at": {
+                  "node": "q-samples-n-archive",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-report"
+            },
+            {
+              "id": "q-samples-r-data-4",
+              "from": {
+                "id": "q-samples-r-data-4-from",
+                "at": {
+                  "node": "q-samples-n-archive",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-samples-r-data-4-to",
+                "at": {
+                  "node": "q-samples-n-capture",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-report"
+            },
+            {
+              "id": "q-samples-r-data-5",
+              "from": {
+                "id": "q-samples-r-data-5-from",
+                "at": {
+                  "node": "q-samples-n-capture",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-samples-r-data-5-to",
+                "at": {
+                  "node": "q-samples-n-external",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-report"
+            },
+            {
+              "id": "q-samples-r-q-market-r-data-2-to",
+              "from": {
+                "id": "q-samples-r-q-market-r-data-2-to-from",
+                "at": {
+                  "boundary": "q-samples-b-q-market-r-data-2-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-samples-r-q-market-r-data-2-to-to",
+                "at": {
+                  "node": "q-samples-n-capture",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-feedback"
+            },
+            {
+              "id": "q-samples-r-q-market-r-data-3-from",
+              "from": {
+                "id": "q-samples-r-q-market-r-data-3-from-from",
+                "at": {
+                  "node": "q-samples-n-report",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-samples-r-q-market-r-data-3-from-to",
+                "at": {
+                  "boundary": "q-samples-b-q-market-r-data-3-from"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-report"
+            },
+            {
+              "id": "q-samples-r-q-market-r-q-plan-r-sequence-0-from-from",
+              "from": {
+                "id": "q-samples-r-q-market-r-q-plan-r-sequence-0-from-from-from",
+                "at": {
+                  "node": "q-samples-n-report",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-samples-r-q-market-r-q-plan-r-sequence-0-from-from-to",
+                "at": {
+                  "boundary": "q-samples-b-q-market-r-q-plan-r-sequence-0-from-from"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-plan-result-0"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-samples-b-q-market-r-data-2-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-feedback",
+              "origin": "authored"
+            },
+            {
+              "id": "q-samples-b-q-market-r-data-3-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-report",
+              "origin": "authored"
+            },
+            {
+              "id": "q-samples-b-q-market-r-q-plan-r-sequence-0-from-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-plan-result-0",
+              "origin": "authored"
+            }
+          ],
+          "networks": []
+        },
+        {
+          "id": "q-scope",
+          "notation": "IDEF0",
+          "title": "Согласовать объём и бюджет",
+          "nodes": [
+            {
+              "id": "q-scope-n-0",
+              "kind": "activity",
+              "name": "Собрать требования"
+            },
+            {
+              "id": "q-scope-n-1",
+              "kind": "activity",
+              "name": "Оценить трудоёмкость и зависимости"
+            },
+            {
+              "id": "q-scope-n-2",
+              "kind": "activity",
+              "name": "Согласовать бюджет и сроки"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-scope-r-sequence-0",
+              "from": {
+                "id": "q-scope-r-sequence-0-from",
+                "at": {
+                  "node": "q-scope-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-scope-r-sequence-0-to",
+                "at": {
+                  "node": "q-scope-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-scope-r-sequence-0-network",
+              "concept": "q-concept-scope-result-0"
+            },
+            {
+              "id": "q-scope-r-sequence-1",
+              "from": {
+                "id": "q-scope-r-sequence-1-from",
+                "at": {
+                  "node": "q-scope-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-scope-r-sequence-1-to",
+                "at": {
+                  "node": "q-scope-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-scope-r-sequence-1-network",
+              "concept": "q-concept-scope-result-1"
+            },
+            {
+              "id": "q-scope-r-q-plan-r-sequence-0-to",
+              "from": {
+                "id": "q-scope-r-q-plan-r-sequence-0-to-from",
+                "at": {
+                  "boundary": "q-scope-b-q-plan-r-sequence-0-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-scope-r-q-plan-r-sequence-0-to-to",
+                "at": {
+                  "node": "q-scope-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-scope-r-q-plan-r-sequence-0-to-network",
+              "concept": "q-concept-plan-result-0"
+            },
+            {
+              "id": "q-scope-r-q-plan-r-sequence-1-from",
+              "from": {
+                "id": "q-scope-r-q-plan-r-sequence-1-from-from",
+                "at": {
+                  "node": "q-scope-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-scope-r-q-plan-r-sequence-1-from-to",
+                "at": {
+                  "boundary": "q-scope-b-q-plan-r-sequence-1-from"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-scope-r-q-plan-r-sequence-1-from-network",
+              "concept": "q-concept-plan-result-1"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-scope-b-q-plan-r-sequence-0-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-plan-result-0",
+              "origin": "authored"
+            },
+            {
+              "id": "q-scope-b-q-plan-r-sequence-1-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-plan-result-1",
+              "origin": "authored"
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-scope-r-sequence-0-network",
+              "vertices": []
+            },
+            {
+              "id": "q-scope-r-sequence-1-network",
+              "vertices": []
+            },
+            {
+              "id": "q-scope-r-q-plan-r-sequence-0-to-network",
+              "vertices": []
+            },
+            {
+              "id": "q-scope-r-q-plan-r-sequence-1-from-network",
+              "vertices": []
+            }
+          ]
+        },
+        {
+          "id": "q-production",
+          "notation": "IDEF0",
+          "title": "Произвести игру",
+          "nodes": [
+            {
+              "id": "q-production-n-0",
+              "kind": "activity",
+              "name": "Утвердить технический дизайн"
+            },
+            {
+              "id": "q-production-n-1",
+              "kind": "activity",
+              "name": "Собрать механику и игровой цикл"
+            },
+            {
+              "id": "q-production-n-2",
+              "kind": "activity",
+              "name": "Подготовить графику и звук"
+            },
+            {
+              "id": "q-production-n-3",
+              "kind": "activity",
+              "name": "Интегрировать контент и инструменты"
+            },
+            {
+              "id": "q-production-n-4",
+              "kind": "activity",
+              "name": "Собрать тестовую версию"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-production-r-topology-0",
+              "from": {
+                "id": "q-production-r-topology-0-from",
+                "at": {
+                  "node": "q-production-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-production-r-topology-0-to",
+                "at": {
+                  "vertex": "q-production-network-fork-join-branch"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-production-network-fork-join",
+              "concept": "q-concept-production-brief"
+            },
+            {
+              "id": "q-production-r-topology-1",
+              "from": {
+                "id": "q-production-r-topology-1-from",
+                "at": {
+                  "vertex": "q-production-network-fork-join-branch"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-production-r-topology-1-to",
+                "at": {
+                  "node": "q-production-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-production-network-fork-join",
+              "concept": "q-concept-production-brief"
+            },
+            {
+              "id": "q-production-r-topology-2",
+              "from": {
+                "id": "q-production-r-topology-2-from",
+                "at": {
+                  "vertex": "q-production-network-fork-join-branch"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-production-r-topology-2-to",
+                "at": {
+                  "node": "q-production-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-production-network-fork-join",
+              "concept": "q-concept-production-brief"
+            },
+            {
+              "id": "q-production-r-topology-3",
+              "from": {
+                "id": "q-production-r-topology-3-from",
+                "at": {
+                  "node": "q-production-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-production-r-topology-3-to",
+                "at": {
+                  "vertex": "q-production-network-fork-join-join"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-production-network-fork-join",
+              "concept": "q-concept-mechanics"
+            },
+            {
+              "id": "q-production-r-topology-4",
+              "from": {
+                "id": "q-production-r-topology-4-from",
+                "at": {
+                  "node": "q-production-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-production-r-topology-4-to",
+                "at": {
+                  "vertex": "q-production-network-fork-join-join"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-production-network-fork-join",
+              "concept": "q-concept-art"
+            },
+            {
+              "id": "q-production-r-topology-5",
+              "from": {
+                "id": "q-production-r-topology-5-from",
+                "at": {
+                  "vertex": "q-production-network-fork-join-join"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-production-r-topology-5-to",
+                "at": {
+                  "node": "q-production-n-3",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-production-network-fork-join",
+              "concept": "q-concept-assets"
+            },
+            {
+              "id": "q-production-r-assembly",
+              "from": {
+                "id": "q-production-r-assembly-from",
+                "at": {
+                  "node": "q-production-n-3",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-production-r-assembly-to",
+                "at": {
+                  "node": "q-production-n-4",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-production-r-assembly-network",
+              "concept": "q-concept-assets"
+            },
+            {
+              "id": "q-production-r-q-lifecycle-r-sequence-0-to",
+              "from": {
+                "id": "q-production-r-q-lifecycle-r-sequence-0-to-from",
+                "at": {
+                  "boundary": "q-production-b-q-lifecycle-r-sequence-0-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-production-r-q-lifecycle-r-sequence-0-to-to",
+                "at": {
+                  "node": "q-production-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-production-r-q-lifecycle-r-sequence-0-to-network",
+              "concept": "q-concept-lifecycle-result-0"
+            },
+            {
+              "id": "q-production-r-q-lifecycle-r-sequence-1-from",
+              "from": {
+                "id": "q-production-r-q-lifecycle-r-sequence-1-from-from",
+                "at": {
+                  "node": "q-production-n-4",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-production-r-q-lifecycle-r-sequence-1-from-to",
+                "at": {
+                  "boundary": "q-production-b-q-lifecycle-r-sequence-1-from"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-production-r-q-lifecycle-r-sequence-1-from-network",
+              "concept": "q-concept-lifecycle-result-1"
+            },
+            {
+              "id": "q-production-r-q-lifecycle-r-local-tooling-to",
+              "from": {
+                "id": "q-production-r-q-lifecycle-r-local-tooling-to-from",
+                "at": {
+                  "boundary": "q-production-b-q-lifecycle-r-local-tooling-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-production-r-q-lifecycle-r-local-tooling-to-to",
+                "at": {
+                  "node": "q-production-n-0",
+                  "side": "bottom"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-production-r-q-lifecycle-r-local-tooling-to-network",
+              "concept": "q-concept-team"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-production-b-q-lifecycle-r-sequence-0-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-lifecycle-result-0",
+              "origin": "authored"
+            },
+            {
+              "id": "q-production-b-q-lifecycle-r-sequence-1-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-lifecycle-result-1",
+              "origin": "authored"
+            },
+            {
+              "id": "q-production-b-q-lifecycle-r-local-tooling-to",
+              "side": "bottom",
+              "order": 0,
+              "concept": "q-concept-team",
+              "origin": "authored"
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-production-network-fork-join",
+              "vertices": [
+                {
+                  "id": "q-production-network-fork-join-branch",
+                  "kind": "branch"
+                },
+                {
+                  "id": "q-production-network-fork-join-join",
+                  "kind": "join"
+                }
+              ]
+            },
+            {
+              "id": "q-production-r-assembly-network",
+              "vertices": []
+            },
+            {
+              "id": "q-production-r-q-lifecycle-r-sequence-0-to-network",
+              "vertices": []
+            },
+            {
+              "id": "q-production-r-q-lifecycle-r-sequence-1-from-network",
+              "vertices": []
+            },
+            {
+              "id": "q-production-r-q-lifecycle-r-local-tooling-to-network",
+              "vertices": []
+            }
+          ]
+        },
+        {
+          "id": "q-gameplay",
+          "notation": "IDEF0",
+          "title": "Собрать механику и игровой цикл",
+          "nodes": [
+            {
+              "id": "q-gameplay-n-0",
+              "kind": "activity",
+              "name": "Проверить прототип ключевой механики"
+            },
+            {
+              "id": "q-gameplay-n-1",
+              "kind": "activity",
+              "name": "Реализовать основной игровой цикл"
+            },
+            {
+              "id": "q-gameplay-n-2",
+              "kind": "activity",
+              "name": "Настроить сложность и прогрессию"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-gameplay-r-sequence-0",
+              "from": {
+                "id": "q-gameplay-r-sequence-0-from",
+                "at": {
+                  "node": "q-gameplay-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-gameplay-r-sequence-0-to",
+                "at": {
+                  "node": "q-gameplay-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-gameplay-r-sequence-0-network",
+              "concept": "q-concept-gameplay-result-0"
+            },
+            {
+              "id": "q-gameplay-r-sequence-1",
+              "from": {
+                "id": "q-gameplay-r-sequence-1-from",
+                "at": {
+                  "node": "q-gameplay-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-gameplay-r-sequence-1-to",
+                "at": {
+                  "node": "q-gameplay-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-gameplay-r-sequence-1-network",
+              "concept": "q-concept-gameplay-result-1"
+            },
+            {
+              "id": "q-gameplay-r-q-production-r-topology-1-to",
+              "from": {
+                "id": "q-gameplay-r-q-production-r-topology-1-to-from",
+                "at": {
+                  "boundary": "q-gameplay-b-q-production-r-topology-1-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-gameplay-r-q-production-r-topology-1-to-to",
+                "at": {
+                  "node": "q-gameplay-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-gameplay-r-q-production-r-topology-1-to-network",
+              "concept": "q-concept-production-brief"
+            },
+            {
+              "id": "q-gameplay-r-q-production-r-topology-3-from",
+              "from": {
+                "id": "q-gameplay-r-q-production-r-topology-3-from-from",
+                "at": {
+                  "node": "q-gameplay-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-gameplay-r-q-production-r-topology-3-from-to",
+                "at": {
+                  "boundary": "q-gameplay-b-q-production-r-topology-3-from"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-gameplay-r-q-production-r-topology-3-from-network",
+              "concept": "q-concept-mechanics"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-gameplay-b-q-production-r-topology-1-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-production-brief",
+              "origin": "authored"
+            },
+            {
+              "id": "q-gameplay-b-q-production-r-topology-3-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-mechanics",
+              "origin": "authored"
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-gameplay-r-sequence-0-network",
+              "vertices": []
+            },
+            {
+              "id": "q-gameplay-r-sequence-1-network",
+              "vertices": []
+            },
+            {
+              "id": "q-gameplay-r-q-production-r-topology-1-to-network",
+              "vertices": []
+            },
+            {
+              "id": "q-gameplay-r-q-production-r-topology-3-from-network",
+              "vertices": []
+            }
+          ]
+        },
+        {
+          "id": "q-art",
+          "notation": "IDEF0",
+          "title": "Подготовить графику и звук",
+          "nodes": [
+            {
+              "id": "q-art-n-0",
+              "kind": "activity",
+              "name": "Подготовить визуальное направление"
+            },
+            {
+              "id": "q-art-n-1",
+              "kind": "activity",
+              "name": "Произвести игровые ассеты и звуковые эффекты"
+            },
+            {
+              "id": "q-art-n-2",
+              "kind": "activity",
+              "name": "Проверить согласованность ассетов"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-art-r-sequence-0",
+              "from": {
+                "id": "q-art-r-sequence-0-from",
+                "at": {
+                  "node": "q-art-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-art-r-sequence-0-to",
+                "at": {
+                  "node": "q-art-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-art-r-sequence-0-network",
+              "concept": "q-concept-art-result-0"
+            },
+            {
+              "id": "q-art-r-sequence-1",
+              "from": {
+                "id": "q-art-r-sequence-1-from",
+                "at": {
+                  "node": "q-art-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-art-r-sequence-1-to",
+                "at": {
+                  "node": "q-art-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-art-r-sequence-1-network",
+              "concept": "q-concept-art-result-1"
+            },
+            {
+              "id": "q-art-r-q-production-r-topology-2-to",
+              "from": {
+                "id": "q-art-r-q-production-r-topology-2-to-from",
+                "at": {
+                  "boundary": "q-art-b-q-production-r-topology-2-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-art-r-q-production-r-topology-2-to-to",
+                "at": {
+                  "node": "q-art-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-art-r-q-production-r-topology-2-to-network",
+              "concept": "q-concept-production-brief"
+            },
+            {
+              "id": "q-art-r-q-production-r-topology-4-from",
+              "from": {
+                "id": "q-art-r-q-production-r-topology-4-from-from",
+                "at": {
+                  "node": "q-art-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-art-r-q-production-r-topology-4-from-to",
+                "at": {
+                  "boundary": "q-art-b-q-production-r-topology-4-from"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-art-r-q-production-r-topology-4-from-network",
+              "concept": "q-concept-art"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-art-b-q-production-r-topology-2-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-production-brief",
+              "origin": "authored"
+            },
+            {
+              "id": "q-art-b-q-production-r-topology-4-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-art",
+              "origin": "authored"
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-art-r-sequence-0-network",
+              "vertices": []
+            },
+            {
+              "id": "q-art-r-sequence-1-network",
+              "vertices": []
+            },
+            {
+              "id": "q-art-r-q-production-r-topology-2-to-network",
+              "vertices": []
+            },
+            {
+              "id": "q-art-r-q-production-r-topology-4-from-network",
+              "vertices": []
+            }
+          ]
+        },
+        {
+          "id": "q-pipeline",
+          "notation": "IDEF0",
+          "title": "Интегрировать контент и инструменты",
+          "nodes": [
+            {
+              "id": "q-pipeline-n-0",
+              "kind": "activity",
+              "name": "Настроить импорт и проверку ресурсов"
+            },
+            {
+              "id": "q-pipeline-n-1",
+              "kind": "activity",
+              "name": "Собрать игровой контент"
+            },
+            {
+              "id": "q-pipeline-n-2",
+              "kind": "activity",
+              "name": "Проверить воспроизводимость сборки"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-pipeline-r-sequence-0",
+              "from": {
+                "id": "q-pipeline-r-sequence-0-from",
+                "at": {
+                  "node": "q-pipeline-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-pipeline-r-sequence-0-to",
+                "at": {
+                  "node": "q-pipeline-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-pipeline-r-sequence-0-network",
+              "concept": "q-concept-pipeline-result-0"
+            },
+            {
+              "id": "q-pipeline-r-sequence-1",
+              "from": {
+                "id": "q-pipeline-r-sequence-1-from",
+                "at": {
+                  "node": "q-pipeline-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-pipeline-r-sequence-1-to",
+                "at": {
+                  "node": "q-pipeline-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-pipeline-r-sequence-1-network",
+              "concept": "q-concept-pipeline-result-1"
+            },
+            {
+              "id": "q-pipeline-r-q-production-r-topology-5-to",
+              "from": {
+                "id": "q-pipeline-r-q-production-r-topology-5-to-from",
+                "at": {
+                  "boundary": "q-pipeline-b-q-production-r-topology-5-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-pipeline-r-q-production-r-topology-5-to-to",
+                "at": {
+                  "node": "q-pipeline-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-pipeline-r-q-production-r-topology-5-to-network",
+              "concept": "q-concept-assets"
+            },
+            {
+              "id": "q-pipeline-r-q-production-r-assembly-from",
+              "from": {
+                "id": "q-pipeline-r-q-production-r-assembly-from-from",
+                "at": {
+                  "node": "q-pipeline-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-pipeline-r-q-production-r-assembly-from-to",
+                "at": {
+                  "boundary": "q-pipeline-b-q-production-r-assembly-from"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-pipeline-r-q-production-r-assembly-from-network",
+              "concept": "q-concept-assets"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-pipeline-b-q-production-r-topology-5-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-assets",
+              "origin": "authored"
+            },
+            {
+              "id": "q-pipeline-b-q-production-r-assembly-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-assets",
+              "origin": "authored"
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-pipeline-r-sequence-0-network",
+              "vertices": []
+            },
+            {
+              "id": "q-pipeline-r-sequence-1-network",
+              "vertices": []
+            },
+            {
+              "id": "q-pipeline-r-q-production-r-topology-5-to-network",
+              "vertices": []
+            },
+            {
+              "id": "q-pipeline-r-q-production-r-assembly-from-network",
+              "vertices": []
+            }
+          ]
+        },
+        {
+          "id": "q-testing",
+          "notation": "IDEF0",
+          "title": "Провести тестирование",
+          "nodes": [
+            {
+              "id": "q-testing-n-0",
+              "kind": "activity",
+              "name": "Проверить игровой процесс"
+            },
+            {
+              "id": "q-testing-n-1",
+              "kind": "activity",
+              "name": "Измерить производительность"
+            },
+            {
+              "id": "q-testing-n-2",
+              "kind": "activity",
+              "name": "Приоритизировать исправления"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-testing-r-sequence-0",
+              "from": {
+                "id": "q-testing-r-sequence-0-from",
+                "at": {
+                  "node": "q-testing-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-testing-r-sequence-0-to",
+                "at": {
+                  "node": "q-testing-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-testing-r-sequence-0-network",
+              "concept": "q-concept-testing-result-0"
+            },
+            {
+              "id": "q-testing-r-sequence-1",
+              "from": {
+                "id": "q-testing-r-sequence-1-from",
+                "at": {
+                  "node": "q-testing-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-testing-r-sequence-1-to",
+                "at": {
+                  "node": "q-testing-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-testing-r-sequence-1-network",
+              "concept": "q-concept-testing-result-1"
+            },
+            {
+              "id": "q-testing-r-q-lifecycle-r-sequence-1-to",
+              "from": {
+                "id": "q-testing-r-q-lifecycle-r-sequence-1-to-from",
+                "at": {
+                  "boundary": "q-testing-b-q-lifecycle-r-sequence-1-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-testing-r-q-lifecycle-r-sequence-1-to-to",
+                "at": {
+                  "node": "q-testing-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-testing-r-q-lifecycle-r-sequence-1-to-network",
+              "concept": "q-concept-lifecycle-result-1"
+            },
+            {
+              "id": "q-testing-r-q-lifecycle-r-sequence-2-from",
+              "from": {
+                "id": "q-testing-r-q-lifecycle-r-sequence-2-from-from",
+                "at": {
+                  "node": "q-testing-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-testing-r-q-lifecycle-r-sequence-2-from-to",
+                "at": {
+                  "boundary": "q-testing-b-q-lifecycle-r-sequence-2-from"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-testing-r-q-lifecycle-r-sequence-2-from-network",
+              "concept": "q-concept-lifecycle-result-2"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-testing-b-q-lifecycle-r-sequence-1-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-lifecycle-result-1",
+              "origin": "authored"
+            },
+            {
+              "id": "q-testing-b-q-lifecycle-r-sequence-2-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-lifecycle-result-2",
+              "origin": "authored"
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-testing-r-sequence-0-network",
+              "vertices": []
+            },
+            {
+              "id": "q-testing-r-sequence-1-network",
+              "vertices": []
+            },
+            {
+              "id": "q-testing-r-q-lifecycle-r-sequence-1-to-network",
+              "vertices": []
+            },
+            {
+              "id": "q-testing-r-q-lifecycle-r-sequence-2-from-network",
+              "vertices": []
+            }
+          ]
+        },
+        {
+          "id": "q-qa",
+          "notation": "IDEF0",
+          "title": "Проверить игровой процесс",
+          "nodes": [
+            {
+              "id": "q-qa-n-0",
+              "kind": "activity",
+              "name": "Спланировать покрытие игровых сценариев"
+            },
+            {
+              "id": "q-qa-n-1",
+              "kind": "activity",
+              "name": "Проверить прохождение и сохранение прогресса"
+            },
+            {
+              "id": "q-qa-n-2",
+              "kind": "activity",
+              "name": "Повторить проверки после исправлений"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-qa-r-sequence-0",
+              "from": {
+                "id": "q-qa-r-sequence-0-from",
+                "at": {
+                  "node": "q-qa-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-qa-r-sequence-0-to",
+                "at": {
+                  "node": "q-qa-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-qa-r-sequence-0-network",
+              "concept": "q-concept-qa-result-0"
+            },
+            {
+              "id": "q-qa-r-sequence-1",
+              "from": {
+                "id": "q-qa-r-sequence-1-from",
+                "at": {
+                  "node": "q-qa-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-qa-r-sequence-1-to",
+                "at": {
+                  "node": "q-qa-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-qa-r-sequence-1-network",
+              "concept": "q-concept-qa-result-1"
+            },
+            {
+              "id": "q-qa-r-q-testing-r-sequence-0-from",
+              "from": {
+                "id": "q-qa-r-q-testing-r-sequence-0-from-from",
+                "at": {
+                  "node": "q-qa-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-qa-r-q-testing-r-sequence-0-from-to",
+                "at": {
+                  "boundary": "q-qa-b-q-testing-r-sequence-0-from"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-qa-r-q-testing-r-sequence-0-from-network",
+              "concept": "q-concept-testing-result-0"
+            },
+            {
+              "id": "q-qa-r-q-testing-r-q-lifecycle-r-sequence-1-to-to",
+              "from": {
+                "id": "q-qa-r-q-testing-r-q-lifecycle-r-sequence-1-to-to-from",
+                "at": {
+                  "boundary": "q-qa-b-q-testing-r-q-lifecycle-r-sequence-1-to-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-qa-r-q-testing-r-q-lifecycle-r-sequence-1-to-to-to",
+                "at": {
+                  "node": "q-qa-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-qa-r-q-testing-r-q-lifecycle-r-sequence-1-to-to-network",
+              "concept": "q-concept-lifecycle-result-1"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-qa-b-q-testing-r-sequence-0-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-testing-result-0",
+              "origin": "authored"
+            },
+            {
+              "id": "q-qa-b-q-testing-r-q-lifecycle-r-sequence-1-to-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-lifecycle-result-1",
+              "origin": "authored"
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-qa-r-sequence-0-network",
+              "vertices": []
+            },
+            {
+              "id": "q-qa-r-sequence-1-network",
+              "vertices": []
+            },
+            {
+              "id": "q-qa-r-q-testing-r-sequence-0-from-network",
+              "vertices": []
+            },
+            {
+              "id": "q-qa-r-q-testing-r-q-lifecycle-r-sequence-1-to-to-network",
+              "vertices": []
+            }
+          ]
+        },
+        {
+          "id": "q-performance",
+          "notation": "IDEF0",
+          "title": "Измерить производительность",
+          "nodes": [
+            {
+              "id": "q-performance-n-0",
+              "kind": "activity",
+              "name": "Выбрать эталонные устройства"
+            },
+            {
+              "id": "q-performance-n-1",
+              "kind": "activity",
+              "name": "Измерить время кадра в насыщенных игровых сценах"
+            },
+            {
+              "id": "q-performance-n-2",
+              "kind": "activity",
+              "name": "Проверить результат после оптимизации"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-performance-r-sequence-0",
+              "from": {
+                "id": "q-performance-r-sequence-0-from",
+                "at": {
+                  "node": "q-performance-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-performance-r-sequence-0-to",
+                "at": {
+                  "node": "q-performance-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-performance-r-sequence-0-network",
+              "concept": "q-concept-performance-result-0"
+            },
+            {
+              "id": "q-performance-r-sequence-1",
+              "from": {
+                "id": "q-performance-r-sequence-1-from",
+                "at": {
+                  "node": "q-performance-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-performance-r-sequence-1-to",
+                "at": {
+                  "node": "q-performance-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-performance-r-sequence-1-network",
+              "concept": "q-concept-performance-result-1"
+            },
+            {
+              "id": "q-performance-r-q-testing-r-sequence-0-to",
+              "from": {
+                "id": "q-performance-r-q-testing-r-sequence-0-to-from",
+                "at": {
+                  "boundary": "q-performance-b-q-testing-r-sequence-0-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-performance-r-q-testing-r-sequence-0-to-to",
+                "at": {
+                  "node": "q-performance-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-performance-r-q-testing-r-sequence-0-to-network",
+              "concept": "q-concept-testing-result-0"
+            },
+            {
+              "id": "q-performance-r-q-testing-r-sequence-1-from",
+              "from": {
+                "id": "q-performance-r-q-testing-r-sequence-1-from-from",
+                "at": {
+                  "node": "q-performance-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-performance-r-q-testing-r-sequence-1-from-to",
+                "at": {
+                  "boundary": "q-performance-b-q-testing-r-sequence-1-from"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-performance-r-q-testing-r-sequence-1-from-network",
+              "concept": "q-concept-testing-result-1"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-performance-b-q-testing-r-sequence-0-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-testing-result-0",
+              "origin": "authored"
+            },
+            {
+              "id": "q-performance-b-q-testing-r-sequence-1-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-testing-result-1",
+              "origin": "authored"
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-performance-r-sequence-0-network",
+              "vertices": []
+            },
+            {
+              "id": "q-performance-r-sequence-1-network",
+              "vertices": []
+            },
+            {
+              "id": "q-performance-r-q-testing-r-sequence-0-to-network",
+              "vertices": []
+            },
+            {
+              "id": "q-performance-r-q-testing-r-sequence-1-from-network",
+              "vertices": []
+            }
+          ]
+        },
+        {
+          "id": "q-release",
+          "notation": "IDEF0",
+          "title": "Подготовить релиз",
+          "nodes": [
+            {
+              "id": "q-release-n-0",
+              "kind": "activity",
+              "name": "Проверить комплект поставки"
+            },
+            {
+              "id": "q-release-n-1",
+              "kind": "activity",
+              "name": "Провести подготовку публикации"
+            },
+            {
+              "id": "q-release-n-2",
+              "kind": "activity",
+              "name": "Зафиксировать опубликованную версию"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-release-r-sequence-0",
+              "from": {
+                "id": "q-release-r-sequence-0-from",
+                "at": {
+                  "node": "q-release-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-release-r-sequence-0-to",
+                "at": {
+                  "node": "q-release-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-release-r-sequence-0-network",
+              "concept": "q-concept-release-result-0"
+            },
+            {
+              "id": "q-release-r-sequence-1",
+              "from": {
+                "id": "q-release-r-sequence-1-from",
+                "at": {
+                  "node": "q-release-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-release-r-sequence-1-to",
+                "at": {
+                  "node": "q-release-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-release-r-sequence-1-network",
+              "concept": "q-concept-release-result-1"
+            },
+            {
+              "id": "q-release-r-q-lifecycle-r-sequence-2-to",
+              "from": {
+                "id": "q-release-r-q-lifecycle-r-sequence-2-to-from",
+                "at": {
+                  "boundary": "q-release-b-q-lifecycle-r-sequence-2-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-release-r-q-lifecycle-r-sequence-2-to-to",
+                "at": {
+                  "node": "q-release-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-release-r-q-lifecycle-r-sequence-2-to-network",
+              "concept": "q-concept-lifecycle-result-2"
+            },
+            {
+              "id": "q-release-r-q-lifecycle-r-sequence-3-from",
+              "from": {
+                "id": "q-release-r-q-lifecycle-r-sequence-3-from-from",
+                "at": {
+                  "node": "q-release-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-release-r-q-lifecycle-r-sequence-3-from-to",
+                "at": {
+                  "boundary": "q-release-b-q-lifecycle-r-sequence-3-from"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-release-r-q-lifecycle-r-sequence-3-from-network",
+              "concept": "q-concept-lifecycle-result-3"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-release-b-q-lifecycle-r-sequence-2-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-lifecycle-result-2",
+              "origin": "authored"
+            },
+            {
+              "id": "q-release-b-q-lifecycle-r-sequence-3-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-lifecycle-result-3",
+              "origin": "authored"
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-release-r-sequence-0-network",
+              "vertices": []
+            },
+            {
+              "id": "q-release-r-sequence-1-network",
+              "vertices": []
+            },
+            {
+              "id": "q-release-r-q-lifecycle-r-sequence-2-to-network",
+              "vertices": []
+            },
+            {
+              "id": "q-release-r-q-lifecycle-r-sequence-3-from-network",
+              "vertices": []
+            }
+          ]
+        },
+        {
+          "id": "q-package",
+          "notation": "IDEF0",
+          "title": "Проверить комплект поставки",
+          "nodes": [
+            {
+              "id": "q-package-n-0",
+              "kind": "activity",
+              "name": "Собрать релизный пакет"
+            },
+            {
+              "id": "q-package-n-1",
+              "kind": "activity",
+              "name": "Проверить лицензии сторонних материалов"
+            },
+            {
+              "id": "q-package-n-2",
+              "kind": "activity",
+              "name": "Подписать контрольный лист поставки"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-package-r-sequence-0",
+              "from": {
+                "id": "q-package-r-sequence-0-from",
+                "at": {
+                  "node": "q-package-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-package-r-sequence-0-to",
+                "at": {
+                  "node": "q-package-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-package-r-sequence-0-network",
+              "concept": "q-concept-package-result-0"
+            },
+            {
+              "id": "q-package-r-sequence-1",
+              "from": {
+                "id": "q-package-r-sequence-1-from",
+                "at": {
+                  "node": "q-package-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-package-r-sequence-1-to",
+                "at": {
+                  "node": "q-package-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-package-r-sequence-1-network",
+              "concept": "q-concept-package-result-1"
+            },
+            {
+              "id": "q-package-r-q-release-r-sequence-0-from",
+              "from": {
+                "id": "q-package-r-q-release-r-sequence-0-from-from",
+                "at": {
+                  "node": "q-package-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-package-r-q-release-r-sequence-0-from-to",
+                "at": {
+                  "boundary": "q-package-b-q-release-r-sequence-0-from"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-package-r-q-release-r-sequence-0-from-network",
+              "concept": "q-concept-release-result-0"
+            },
+            {
+              "id": "q-package-r-q-release-r-q-lifecycle-r-sequence-2-to-to",
+              "from": {
+                "id": "q-package-r-q-release-r-q-lifecycle-r-sequence-2-to-to-from",
+                "at": {
+                  "boundary": "q-package-b-q-release-r-q-lifecycle-r-sequence-2-to-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-package-r-q-release-r-q-lifecycle-r-sequence-2-to-to-to",
+                "at": {
+                  "node": "q-package-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-package-r-q-release-r-q-lifecycle-r-sequence-2-to-to-network",
+              "concept": "q-concept-lifecycle-result-2"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-package-b-q-release-r-sequence-0-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-release-result-0",
+              "origin": "authored"
+            },
+            {
+              "id": "q-package-b-q-release-r-q-lifecycle-r-sequence-2-to-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-lifecycle-result-2",
+              "origin": "authored"
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-package-r-sequence-0-network",
+              "vertices": []
+            },
+            {
+              "id": "q-package-r-sequence-1-network",
+              "vertices": []
+            },
+            {
+              "id": "q-package-r-q-release-r-sequence-0-from-network",
+              "vertices": []
+            },
+            {
+              "id": "q-package-r-q-release-r-q-lifecycle-r-sequence-2-to-to-network",
+              "vertices": []
+            }
+          ]
+        },
+        {
+          "id": "q-launch",
+          "notation": "IDEF3",
+          "title": "Провести подготовку публикации",
+          "nodes": [
+            {
+              "id": "q-launch-n-0",
+              "kind": "uow",
+              "name": "Принять решение о готовности к публикации",
+              "context": "Публикация в магазине",
+              "elaboration": "Проверить данные перед передачей.\nЗадокументировать принятое решение."
+            },
+            {
+              "id": "q-launch-n-1",
+              "kind": "uow",
+              "name": "Подготовить страницу магазина",
+              "context": "Публикация в магазине",
+              "elaboration": "Проверить данные перед передачей.\nЗадокументировать принятое решение."
+            },
+            {
+              "id": "q-launch-n-2",
+              "kind": "uow",
+              "name": "Согласовать объявление и материалы для сообщества",
+              "context": "Публикация в магазине",
+              "elaboration": "Проверить данные перед передачей.\nЗадокументировать принятое решение."
+            },
+            {
+              "id": "q-launch-n-3",
+              "kind": "uow",
+              "name": "Подтвердить дату и опубликовать игру",
+              "context": "Публикация в магазине",
+              "elaboration": "Проверить данные перед передачей.\nЗадокументировать принятое решение."
+            },
+            {
+              "id": "q-launch-n-fork",
+              "kind": "junction",
+              "op": "andAsync",
+              "intent": "out"
+            },
+            {
+              "id": "q-launch-n-join",
+              "kind": "junction",
+              "op": "andAsync",
+              "intent": "in"
+            },
+            {
+              "id": "q-launch-n-referent",
+              "kind": "referent",
+              "name": "Комплект поставки",
+              "target": {
+                "diagram": "q-package"
+              }
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-launch-r-step-0",
+              "from": {
+                "id": "q-launch-r-step-0-from",
+                "at": {
+                  "node": "q-launch-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-launch-r-step-0-to",
+                "at": {
+                  "node": "q-launch-n-fork",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "precedence",
+              "label": ""
+            },
+            {
+              "id": "q-launch-r-step-1",
+              "from": {
+                "id": "q-launch-r-step-1-from",
+                "at": {
+                  "node": "q-launch-n-fork",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-launch-r-step-1-to",
+                "at": {
+                  "node": "q-launch-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "precedence",
+              "label": ""
+            },
+            {
+              "id": "q-launch-r-step-2",
+              "from": {
+                "id": "q-launch-r-step-2-from",
+                "at": {
+                  "node": "q-launch-n-fork",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-launch-r-step-2-to",
+                "at": {
+                  "node": "q-launch-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "precedence",
+              "label": ""
+            },
+            {
+              "id": "q-launch-r-step-3",
+              "from": {
+                "id": "q-launch-r-step-3-from",
+                "at": {
+                  "node": "q-launch-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-launch-r-step-3-to",
+                "at": {
+                  "node": "q-launch-n-join",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "precedence",
+              "label": ""
+            },
+            {
+              "id": "q-launch-r-step-4",
+              "from": {
+                "id": "q-launch-r-step-4-from",
+                "at": {
+                  "node": "q-launch-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-launch-r-step-4-to",
+                "at": {
+                  "node": "q-launch-n-join",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "precedence",
+              "label": ""
+            },
+            {
+              "id": "q-launch-r-step-5",
+              "from": {
+                "id": "q-launch-r-step-5-from",
+                "at": {
+                  "node": "q-launch-n-join",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-launch-r-step-5-to",
+                "at": {
+                  "node": "q-launch-n-3",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "precedence",
+              "label": ""
+            },
+            {
+              "id": "q-launch-r-reference",
+              "from": {
+                "id": "q-launch-r-reference-from",
+                "at": {
+                  "node": "q-launch-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-launch-r-reference-to",
+                "at": {
+                  "node": "q-launch-n-referent",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "relational",
+              "label": ""
+            },
+            {
+              "id": "q-launch-r-draft-branch",
+              "from": {
+                "id": "q-launch-r-draft-branch-from",
+                "at": {
+                  "node": "q-launch-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-launch-r-draft-branch-to",
+                "at": {
+                  "node": "q-launch-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "precedence",
+              "label": ""
+            }
+          ],
+          "boundaries": [],
+          "networks": []
+        },
+        {
+          "id": "q-store-page",
+          "notation": "IDEF3",
+          "title": "Проверка материалов страницы магазина",
+          "nodes": [
+            {
+              "id": "q-store-page-n-0",
+              "kind": "uow",
+              "name": "Проверить описание и локализации",
+              "context": "Публикация в магазине",
+              "elaboration": "Проверить данные перед передачей.\nЗадокументировать принятое решение."
+            },
+            {
+              "id": "q-store-page-n-1",
+              "kind": "uow",
+              "name": "Согласовать скриншоты и трейлер",
+              "context": "Публикация в магазине",
+              "elaboration": "Проверить данные перед передачей.\nЗадокументировать принятое решение."
+            },
+            {
+              "id": "q-store-page-n-2",
+              "kind": "uow",
+              "name": "Подтвердить материалы страницы",
+              "context": "Публикация в магазине",
+              "elaboration": "Проверить данные перед передачей.\nЗадокументировать принятое решение."
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-store-page-r-step-0",
+              "from": {
+                "id": "q-store-page-r-step-0-from",
+                "at": {
+                  "node": "q-store-page-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-store-page-r-step-0-to",
+                "at": {
+                  "node": "q-store-page-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "precedence",
+              "label": ""
+            },
+            {
+              "id": "q-store-page-r-step-1",
+              "from": {
+                "id": "q-store-page-r-step-1-from",
+                "at": {
+                  "node": "q-store-page-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-store-page-r-step-1-to",
+                "at": {
+                  "node": "q-store-page-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "precedence",
+              "label": ""
+            }
+          ],
+          "boundaries": [],
+          "networks": []
+        },
+        {
+          "id": "q-support",
+          "notation": "IDEF0",
+          "title": "Поддерживать игру",
+          "nodes": [
+            {
+              "id": "q-support-n-0",
+              "kind": "activity",
+              "name": "Обработать отзывы и телеметрию"
+            },
+            {
+              "id": "q-support-n-1",
+              "kind": "activity",
+              "name": "Выпустить обновление"
+            },
+            {
+              "id": "q-support-n-2",
+              "kind": "activity",
+              "name": "Подвести итоги цикла поддержки"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-support-r-sequence-0",
+              "from": {
+                "id": "q-support-r-sequence-0-from",
+                "at": {
+                  "node": "q-support-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-support-r-sequence-0-to",
+                "at": {
+                  "node": "q-support-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-support-r-sequence-0-network",
+              "concept": "q-concept-support-result-0"
+            },
+            {
+              "id": "q-support-r-sequence-1",
+              "from": {
+                "id": "q-support-r-sequence-1-from",
+                "at": {
+                  "node": "q-support-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-support-r-sequence-1-to",
+                "at": {
+                  "node": "q-support-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-support-r-sequence-1-network",
+              "concept": "q-concept-support-result-1"
+            },
+            {
+              "id": "q-support-r-q-lifecycle-r-sequence-3-to",
+              "from": {
+                "id": "q-support-r-q-lifecycle-r-sequence-3-to-from",
+                "at": {
+                  "boundary": "q-support-b-q-lifecycle-r-sequence-3-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-support-r-q-lifecycle-r-sequence-3-to-to",
+                "at": {
+                  "node": "q-support-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-support-r-q-lifecycle-r-sequence-3-to-network",
+              "concept": "q-concept-lifecycle-result-3"
+            },
+            {
+              "id": "q-support-r-q-lifecycle-r-q-context-r-right-from-from",
+              "from": {
+                "id": "q-support-r-q-lifecycle-r-q-context-r-right-from-from-from",
+                "at": {
+                  "node": "q-support-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-support-r-q-lifecycle-r-q-context-r-right-from-from-to",
+                "at": {
+                  "boundary": "q-support-b-q-lifecycle-r-q-context-r-right-from-from"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-support-r-q-lifecycle-r-q-context-r-right-from-from-network",
+              "concept": "q-concept-game"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-support-b-q-lifecycle-r-sequence-3-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-lifecycle-result-3",
+              "origin": "authored"
+            },
+            {
+              "id": "q-support-b-q-lifecycle-r-q-context-r-right-from-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-game",
+              "origin": "authored"
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-support-r-sequence-0-network",
+              "vertices": []
+            },
+            {
+              "id": "q-support-r-sequence-1-network",
+              "vertices": []
+            },
+            {
+              "id": "q-support-r-q-lifecycle-r-sequence-3-to-network",
+              "vertices": []
+            },
+            {
+              "id": "q-support-r-q-lifecycle-r-q-context-r-right-from-from-network",
+              "vertices": []
+            }
+          ]
+        },
+        {
+          "id": "q-telemetry",
+          "notation": "DFD",
+          "title": "Обработать отзывы и телеметрию",
+          "nodes": [
+            {
+              "id": "q-telemetry-n-external",
+              "kind": "external",
+              "concept": "q-concept-players"
+            },
+            {
+              "id": "q-telemetry-n-capture",
+              "kind": "process",
+              "name": "Собрать и очистить входные данные"
+            },
+            {
+              "id": "q-telemetry-n-store",
+              "kind": "store",
+              "concept": "q-concept-observations"
+            },
+            {
+              "id": "q-telemetry-n-report",
+              "kind": "process",
+              "name": "Сопоставить наблюдения и подготовить рекомендации"
+            },
+            {
+              "id": "q-telemetry-n-archive",
+              "kind": "store",
+              "concept": "q-concept-archive"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-telemetry-r-data-0",
+              "from": {
+                "id": "q-telemetry-r-data-0-from",
+                "at": {
+                  "node": "q-telemetry-n-external",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-telemetry-r-data-0-to",
+                "at": {
+                  "node": "q-telemetry-n-capture",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-feedback"
+            },
+            {
+              "id": "q-telemetry-r-data-1",
+              "from": {
+                "id": "q-telemetry-r-data-1-from",
+                "at": {
+                  "node": "q-telemetry-n-capture",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-telemetry-r-data-1-to",
+                "at": {
+                  "node": "q-telemetry-n-store",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-feedback"
+            },
+            {
+              "id": "q-telemetry-r-data-2",
+              "from": {
+                "id": "q-telemetry-r-data-2-from",
+                "at": {
+                  "node": "q-telemetry-n-store",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-telemetry-r-data-2-to",
+                "at": {
+                  "node": "q-telemetry-n-report",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-feedback"
+            },
+            {
+              "id": "q-telemetry-r-data-3",
+              "from": {
+                "id": "q-telemetry-r-data-3-from",
+                "at": {
+                  "node": "q-telemetry-n-report",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-telemetry-r-data-3-to",
+                "at": {
+                  "node": "q-telemetry-n-archive",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-report"
+            },
+            {
+              "id": "q-telemetry-r-data-4",
+              "from": {
+                "id": "q-telemetry-r-data-4-from",
+                "at": {
+                  "node": "q-telemetry-n-archive",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-telemetry-r-data-4-to",
+                "at": {
+                  "node": "q-telemetry-n-capture",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-report"
+            },
+            {
+              "id": "q-telemetry-r-data-5",
+              "from": {
+                "id": "q-telemetry-r-data-5-from",
+                "at": {
+                  "node": "q-telemetry-n-capture",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-telemetry-r-data-5-to",
+                "at": {
+                  "node": "q-telemetry-n-external",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-report"
+            },
+            {
+              "id": "q-telemetry-r-q-support-r-sequence-0-from",
+              "from": {
+                "id": "q-telemetry-r-q-support-r-sequence-0-from-from",
+                "at": {
+                  "node": "q-telemetry-n-report",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-telemetry-r-q-support-r-sequence-0-from-to",
+                "at": {
+                  "boundary": "q-telemetry-b-q-support-r-sequence-0-from"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-support-result-0"
+            },
+            {
+              "id": "q-telemetry-r-q-support-r-q-lifecycle-r-sequence-3-to-to",
+              "from": {
+                "id": "q-telemetry-r-q-support-r-q-lifecycle-r-sequence-3-to-to-from",
+                "at": {
+                  "boundary": "q-telemetry-b-q-support-r-q-lifecycle-r-sequence-3-to-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-telemetry-r-q-support-r-q-lifecycle-r-sequence-3-to-to-to",
+                "at": {
+                  "node": "q-telemetry-n-capture",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "dataFlow",
+              "concept": "q-concept-lifecycle-result-3"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-telemetry-b-q-support-r-sequence-0-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-support-result-0",
+              "origin": "authored"
+            },
+            {
+              "id": "q-telemetry-b-q-support-r-q-lifecycle-r-sequence-3-to-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-lifecycle-result-3",
+              "origin": "authored"
+            }
+          ],
+          "networks": []
+        },
+        {
+          "id": "q-patches",
+          "notation": "IDEF0",
+          "title": "Выпустить обновление",
+          "nodes": [
+            {
+              "id": "q-patches-n-0",
+              "kind": "activity",
+              "name": "Отобрать исправления"
+            },
+            {
+              "id": "q-patches-n-1",
+              "kind": "activity",
+              "name": "Подготовить и проверить обновление"
+            },
+            {
+              "id": "q-patches-n-2",
+              "kind": "activity",
+              "name": "Опубликовать список изменений"
+            }
+          ],
+          "relations": [
+            {
+              "id": "q-patches-r-sequence-0",
+              "from": {
+                "id": "q-patches-r-sequence-0-from",
+                "at": {
+                  "node": "q-patches-n-0",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-patches-r-sequence-0-to",
+                "at": {
+                  "node": "q-patches-n-1",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-patches-r-sequence-0-network",
+              "concept": "q-concept-patches-result-0"
+            },
+            {
+              "id": "q-patches-r-sequence-1",
+              "from": {
+                "id": "q-patches-r-sequence-1-from",
+                "at": {
+                  "node": "q-patches-n-1",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-patches-r-sequence-1-to",
+                "at": {
+                  "node": "q-patches-n-2",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-patches-r-sequence-1-network",
+              "concept": "q-concept-patches-result-1"
+            },
+            {
+              "id": "q-patches-r-q-support-r-sequence-0-to",
+              "from": {
+                "id": "q-patches-r-q-support-r-sequence-0-to-from",
+                "at": {
+                  "boundary": "q-patches-b-q-support-r-sequence-0-to"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-patches-r-q-support-r-sequence-0-to-to",
+                "at": {
+                  "node": "q-patches-n-0",
+                  "side": "left"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-patches-r-q-support-r-sequence-0-to-network",
+              "concept": "q-concept-support-result-0"
+            },
+            {
+              "id": "q-patches-r-q-support-r-sequence-1-from",
+              "from": {
+                "id": "q-patches-r-q-support-r-sequence-1-from-from",
+                "at": {
+                  "node": "q-patches-n-2",
+                  "side": "right"
+                },
+                "order": 0
+              },
+              "to": {
+                "id": "q-patches-r-q-support-r-sequence-1-from-to",
+                "at": {
+                  "boundary": "q-patches-b-q-support-r-sequence-1-from"
+                },
+                "order": 0
+              },
+              "kind": "segment",
+              "network": "q-patches-r-q-support-r-sequence-1-from-network",
+              "concept": "q-concept-support-result-1"
+            }
+          ],
+          "boundaries": [
+            {
+              "id": "q-patches-b-q-support-r-sequence-0-to",
+              "side": "left",
+              "order": 0,
+              "concept": "q-concept-support-result-0",
+              "origin": "authored"
+            },
+            {
+              "id": "q-patches-b-q-support-r-sequence-1-from",
+              "side": "right",
+              "order": 0,
+              "concept": "q-concept-support-result-1",
+              "origin": "authored"
+            }
+          ],
+          "networks": [
+            {
+              "id": "q-patches-r-sequence-0-network",
+              "vertices": []
+            },
+            {
+              "id": "q-patches-r-sequence-1-network",
+              "vertices": []
+            },
+            {
+              "id": "q-patches-r-q-support-r-sequence-0-to-network",
+              "vertices": []
+            },
+            {
+              "id": "q-patches-r-q-support-r-sequence-1-from-network",
+              "vertices": []
+            }
+          ]
+        }
+      ],
+      "decompositions": [
+        {
+          "id": "q-lifecycle-split",
+          "parentNode": "q-context-n-a0",
+          "child": "q-lifecycle",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "q-lifecycle-binding-q-context-r-left-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-context-r-left-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-lifecycle-b-q-context-r-left-to"
+                }
+              ]
+            },
+            {
+              "id": "q-lifecycle-binding-q-context-r-top-to",
+              "role": "C",
+              "order": 0,
+              "parent": "q-context-r-top-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-lifecycle-b-q-context-r-top-to"
+                }
+              ]
+            },
+            {
+              "id": "q-lifecycle-binding-q-context-r-right-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-context-r-right-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-lifecycle-b-q-context-r-right-from"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-plan-split",
+          "parentNode": "q-lifecycle-n-0",
+          "child": "q-plan",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "q-plan-binding-q-lifecycle-r-sequence-0-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-lifecycle-r-sequence-0-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-plan-b-q-lifecycle-r-sequence-0-from"
+                }
+              ]
+            },
+            {
+              "id": "q-plan-binding-q-lifecycle-r-q-context-r-left-to-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-lifecycle-r-q-context-r-left-to-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-plan-b-q-lifecycle-r-q-context-r-left-to-to"
+                }
+              ]
+            },
+            {
+              "id": "q-plan-binding-q-lifecycle-r-q-context-r-top-to-to",
+              "role": "C",
+              "order": 0,
+              "parent": "q-lifecycle-r-q-context-r-top-to-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-plan-b-q-lifecycle-r-q-context-r-top-to-to"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-market-split",
+          "parentNode": "q-plan-n-0",
+          "child": "q-market",
+          "policy": "toDfd",
+          "bindings": [
+            {
+              "id": "q-market-binding-q-plan-r-sequence-0-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-plan-r-sequence-0-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-market-b-q-plan-r-sequence-0-from"
+                }
+              ]
+            },
+            {
+              "id": "q-market-binding-q-plan-r-q-lifecycle-r-q-context-r-left-to-to-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-plan-r-q-lifecycle-r-q-context-r-left-to-to-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-market-b-q-plan-r-q-lifecycle-r-q-context-r-left-to-to-to"
+                }
+              ]
+            },
+            {
+              "id": "q-market-binding-q-plan-r-q-lifecycle-r-q-context-r-top-to-to-to",
+              "role": "C",
+              "order": 0,
+              "parent": "q-plan-r-q-lifecycle-r-q-context-r-top-to-to-to",
+              "state": "excluded",
+              "reason": "Управление или ресурс остаётся на родительском уровне."
+            }
+          ]
+        },
+        {
+          "id": "q-samples-split",
+          "parentNode": "q-market-n-report",
+          "child": "q-samples",
+          "policy": "balance",
+          "bindings": [
+            {
+              "id": "q-samples-binding-q-market-r-data-2-to",
+              "role": "in",
+              "order": 0,
+              "parent": "q-market-r-data-2-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-samples-b-q-market-r-data-2-to"
+                }
+              ]
+            },
+            {
+              "id": "q-samples-binding-q-market-r-data-3-from",
+              "role": "out",
+              "order": 0,
+              "parent": "q-market-r-data-3-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-samples-b-q-market-r-data-3-from"
+                }
+              ]
+            },
+            {
+              "id": "q-samples-binding-q-market-r-q-plan-r-sequence-0-from-from",
+              "role": "out",
+              "order": 0,
+              "parent": "q-market-r-q-plan-r-sequence-0-from-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-samples-b-q-market-r-q-plan-r-sequence-0-from-from"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-scope-split",
+          "parentNode": "q-plan-n-1",
+          "child": "q-scope",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "q-scope-binding-q-plan-r-sequence-0-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-plan-r-sequence-0-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-scope-b-q-plan-r-sequence-0-to"
+                }
+              ]
+            },
+            {
+              "id": "q-scope-binding-q-plan-r-sequence-1-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-plan-r-sequence-1-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-scope-b-q-plan-r-sequence-1-from"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-production-split",
+          "parentNode": "q-lifecycle-n-1",
+          "child": "q-production",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "q-production-binding-q-lifecycle-r-sequence-0-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-lifecycle-r-sequence-0-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-production-b-q-lifecycle-r-sequence-0-to"
+                }
+              ]
+            },
+            {
+              "id": "q-production-binding-q-lifecycle-r-sequence-1-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-lifecycle-r-sequence-1-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-production-b-q-lifecycle-r-sequence-1-from"
+                }
+              ]
+            },
+            {
+              "id": "q-production-binding-q-lifecycle-r-local-tooling-to",
+              "role": "M",
+              "order": 0,
+              "parent": "q-lifecycle-r-local-tooling-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-production-b-q-lifecycle-r-local-tooling-to"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-gameplay-split",
+          "parentNode": "q-production-n-1",
+          "child": "q-gameplay",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "q-gameplay-binding-q-production-r-topology-1-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-production-r-topology-1-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-gameplay-b-q-production-r-topology-1-to"
+                }
+              ]
+            },
+            {
+              "id": "q-gameplay-binding-q-production-r-topology-3-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-production-r-topology-3-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-gameplay-b-q-production-r-topology-3-from"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-art-split",
+          "parentNode": "q-production-n-2",
+          "child": "q-art",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "q-art-binding-q-production-r-topology-2-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-production-r-topology-2-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-art-b-q-production-r-topology-2-to"
+                }
+              ]
+            },
+            {
+              "id": "q-art-binding-q-production-r-topology-4-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-production-r-topology-4-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-art-b-q-production-r-topology-4-from"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-pipeline-split",
+          "parentNode": "q-production-n-3",
+          "child": "q-pipeline",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "q-pipeline-binding-q-production-r-topology-5-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-production-r-topology-5-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-pipeline-b-q-production-r-topology-5-to"
+                }
+              ]
+            },
+            {
+              "id": "q-pipeline-binding-q-production-r-assembly-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-production-r-assembly-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-pipeline-b-q-production-r-assembly-from"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-testing-split",
+          "parentNode": "q-lifecycle-n-2",
+          "child": "q-testing",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "q-testing-binding-q-lifecycle-r-sequence-1-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-lifecycle-r-sequence-1-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-testing-b-q-lifecycle-r-sequence-1-to"
+                }
+              ]
+            },
+            {
+              "id": "q-testing-binding-q-lifecycle-r-sequence-2-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-lifecycle-r-sequence-2-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-testing-b-q-lifecycle-r-sequence-2-from"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-qa-split",
+          "parentNode": "q-testing-n-0",
+          "child": "q-qa",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "q-qa-binding-q-testing-r-sequence-0-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-testing-r-sequence-0-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-qa-b-q-testing-r-sequence-0-from"
+                }
+              ]
+            },
+            {
+              "id": "q-qa-binding-q-testing-r-q-lifecycle-r-sequence-1-to-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-testing-r-q-lifecycle-r-sequence-1-to-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-qa-b-q-testing-r-q-lifecycle-r-sequence-1-to-to"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-performance-split",
+          "parentNode": "q-testing-n-1",
+          "child": "q-performance",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "q-performance-binding-q-testing-r-sequence-0-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-testing-r-sequence-0-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-performance-b-q-testing-r-sequence-0-to"
+                }
+              ]
+            },
+            {
+              "id": "q-performance-binding-q-testing-r-sequence-1-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-testing-r-sequence-1-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-performance-b-q-testing-r-sequence-1-from"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-release-split",
+          "parentNode": "q-lifecycle-n-3",
+          "child": "q-release",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "q-release-binding-q-lifecycle-r-sequence-2-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-lifecycle-r-sequence-2-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-release-b-q-lifecycle-r-sequence-2-to"
+                }
+              ]
+            },
+            {
+              "id": "q-release-binding-q-lifecycle-r-sequence-3-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-lifecycle-r-sequence-3-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-release-b-q-lifecycle-r-sequence-3-from"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-package-split",
+          "parentNode": "q-release-n-0",
+          "child": "q-package",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "q-package-binding-q-release-r-sequence-0-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-release-r-sequence-0-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-package-b-q-release-r-sequence-0-from"
+                }
+              ]
+            },
+            {
+              "id": "q-package-binding-q-release-r-q-lifecycle-r-sequence-2-to-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-release-r-q-lifecycle-r-sequence-2-to-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-package-b-q-release-r-q-lifecycle-r-sequence-2-to-to"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-store-page-split",
+          "parentNode": "q-launch-n-1",
+          "child": "q-store-page",
+          "policy": "scenario",
+          "bindings": []
+        },
+        {
+          "id": "q-launch-split",
+          "parentNode": "q-release-n-1",
+          "child": "q-launch",
+          "policy": "toIdef3",
+          "bindings": [
+            {
+              "id": "q-launch-binding-q-release-r-sequence-0-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-release-r-sequence-0-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "node": "q-launch-n-0"
+                }
+              ]
+            },
+            {
+              "id": "q-launch-binding-q-release-r-sequence-1-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-release-r-sequence-1-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "node": "q-launch-n-3"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-support-split",
+          "parentNode": "q-lifecycle-n-4",
+          "child": "q-support",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "q-support-binding-q-lifecycle-r-sequence-3-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-lifecycle-r-sequence-3-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-support-b-q-lifecycle-r-sequence-3-to"
+                }
+              ]
+            },
+            {
+              "id": "q-support-binding-q-lifecycle-r-q-context-r-right-from-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-lifecycle-r-q-context-r-right-from-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-support-b-q-lifecycle-r-q-context-r-right-from-from"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-telemetry-split",
+          "parentNode": "q-support-n-0",
+          "child": "q-telemetry",
+          "policy": "toDfd",
+          "bindings": [
+            {
+              "id": "q-telemetry-binding-q-support-r-sequence-0-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-support-r-sequence-0-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-telemetry-b-q-support-r-sequence-0-from"
+                }
+              ]
+            },
+            {
+              "id": "q-telemetry-binding-q-support-r-q-lifecycle-r-sequence-3-to-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-support-r-q-lifecycle-r-sequence-3-to-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-telemetry-b-q-support-r-q-lifecycle-r-sequence-3-to-to"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q-patches-split",
+          "parentNode": "q-support-n-1",
+          "child": "q-patches",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "q-patches-binding-q-support-r-sequence-0-to",
+              "role": "I",
+              "order": 0,
+              "parent": "q-support-r-sequence-0-to",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-patches-b-q-support-r-sequence-0-to"
+                }
+              ]
+            },
+            {
+              "id": "q-patches-binding-q-support-r-sequence-1-from",
+              "role": "O",
+              "order": 0,
+              "parent": "q-support-r-sequence-1-from",
+              "state": "bound",
+              "targets": [
+                {
+                  "boundary": "q-patches-b-q-support-r-sequence-1-from"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "dictionary": [
+        {
+          "id": "q-concept-idea",
+          "name": "Замысел и исходные требования проекта",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-policy",
+          "name": "Ограничения бюджета, сроков и площадки",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-game",
+          "name": "Опубликованная игра и результаты поддержки",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-team",
+          "name": "Команда разработки и инструменты сборки",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-lifecycle-result-0",
+          "name": "Результат этапа «Подготовить план»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-lifecycle-result-1",
+          "name": "Результат этапа «Произвести игру»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-lifecycle-result-2",
+          "name": "Результат этапа «Провести тестирование»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-lifecycle-result-3",
+          "name": "Результат этапа «Подготовить релиз»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-plan-result-0",
+          "name": "Результат этапа «Исследовать рынок»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-plan-result-1",
+          "name": "Результат этапа «Согласовать объём и бюджет»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-players",
+          "name": "Игроки и сообщество",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "external"
+        },
+        {
+          "id": "q-concept-observations",
+          "name": "База наблюдений и отзывов",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "store"
+        },
+        {
+          "id": "q-concept-archive",
+          "name": "Архив проверенных сводок",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "store"
+        },
+        {
+          "id": "q-concept-feedback",
+          "name": "Отзывы игроков и наблюдения",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-report",
+          "name": "Проверенные рекомендации для команды",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-scope-result-0",
+          "name": "Результат этапа «Собрать требования»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-scope-result-1",
+          "name": "Результат этапа «Оценить трудоёмкость и зависимости»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-production-brief",
+          "name": "Утверждённый технический дизайн",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-assets",
+          "name": "Готовые игровые ассеты и механика",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-mechanics",
+          "name": "Реализованная механика",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-art",
+          "name": "Графические и звуковые ресурсы",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-gameplay-result-0",
+          "name": "Результат этапа «Проверить прототип ключевой механики»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-gameplay-result-1",
+          "name": "Результат этапа «Реализовать основной игровой цикл»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-art-result-0",
+          "name": "Результат этапа «Подготовить визуальное направление»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-art-result-1",
+          "name": "Результат этапа «Произвести игровые ассеты и звуковые эффекты»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-pipeline-result-0",
+          "name": "Результат этапа «Настроить импорт и проверку ресурсов»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-pipeline-result-1",
+          "name": "Результат этапа «Собрать игровой контент»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-testing-result-0",
+          "name": "Результат этапа «Проверить игровой процесс»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-testing-result-1",
+          "name": "Результат этапа «Измерить производительность»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-qa-result-0",
+          "name": "Результат этапа «Спланировать покрытие игровых сценариев»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-qa-result-1",
+          "name": "Результат этапа «Проверить прохождение и сохранение прогресса»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-performance-result-0",
+          "name": "Результат этапа «Выбрать эталонные устройства»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-performance-result-1",
+          "name": "Результат этапа «Измерить время кадра в насыщенных игровых сценах»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-release-result-0",
+          "name": "Результат этапа «Проверить комплект поставки»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-release-result-1",
+          "name": "Результат этапа «Провести подготовку публикации»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-package-result-0",
+          "name": "Результат этапа «Собрать релизный пакет»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-package-result-1",
+          "name": "Результат этапа «Проверить лицензии сторонних материалов»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-support-result-0",
+          "name": "Результат этапа «Обработать отзывы и телеметрию»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-support-result-1",
+          "name": "Результат этапа «Выпустить обновление»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-patches-result-0",
+          "name": "Результат этапа «Отобрать исправления»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        },
+        {
+          "id": "q-concept-patches-result-1",
+          "name": "Результат этапа «Подготовить и проверить обновление»",
+          "definition": "Согласованное понятие учебной модели.\nИмя используется в связанных диаграммах.",
+          "kind": "flow",
+          "parts": []
+        }
+      ]
+    }
+  ],
+  "presentation": {
+    "nodes": {
+      "q-context-n-a0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-lifecycle-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-lifecycle-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-lifecycle-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-lifecycle-n-3": {
+        "bounds": {
+          "x": 860,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-lifecycle-n-4": {
+        "bounds": {
+          "x": 1105,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-plan-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-plan-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-plan-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-market-n-external": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-market-n-capture": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-market-n-store": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-market-n-report": {
+        "bounds": {
+          "x": 860,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-market-n-archive": {
+        "bounds": {
+          "x": 1105,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-samples-n-external": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-samples-n-capture": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-samples-n-store": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-samples-n-report": {
+        "bounds": {
+          "x": 860,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-samples-n-archive": {
+        "bounds": {
+          "x": 1105,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-scope-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-scope-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-scope-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-production-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-production-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-production-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-production-n-3": {
+        "bounds": {
+          "x": 860,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-production-n-4": {
+        "bounds": {
+          "x": 1105,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-gameplay-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-gameplay-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-gameplay-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-art-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-art-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-art-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-pipeline-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-pipeline-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-pipeline-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-testing-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-testing-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-testing-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-qa-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-qa-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-qa-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-performance-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-performance-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-performance-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-release-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-release-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-release-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-package-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-package-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-package-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-launch-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-launch-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-launch-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-launch-n-3": {
+        "bounds": {
+          "x": 860,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-launch-n-fork": {
+        "bounds": {
+          "x": 1105,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-launch-n-join": {
+        "bounds": {
+          "x": 125,
+          "y": 554,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-launch-n-referent": {
+        "bounds": {
+          "x": 370,
+          "y": 410,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-store-page-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-store-page-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-store-page-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-support-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-support-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-support-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-telemetry-n-external": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-telemetry-n-capture": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-telemetry-n-store": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-telemetry-n-report": {
+        "bounds": {
+          "x": 860,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-telemetry-n-archive": {
+        "bounds": {
+          "x": 1105,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-patches-n-0": {
+        "bounds": {
+          "x": 125,
+          "y": 155,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": true
+      },
+      "q-patches-n-1": {
+        "bounds": {
+          "x": 370,
+          "y": 227,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      },
+      "q-patches-n-2": {
+        "bounds": {
+          "x": 615,
+          "y": 299,
+          "width": 175,
+          "height": 78
+        },
+        "pinned": false
+      }
+    },
+    "anchors": {
+      "q-context-b-left": {
+        "x": 35,
+        "y": 155
+      },
+      "q-context-b-top": {
+        "x": 260,
+        "y": 75
+      },
+      "q-context-b-right": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-context-b-bottom": {
+        "x": 360,
+        "y": 585
+      },
+      "q-lifecycle-b-q-context-r-left-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-lifecycle-b-q-context-r-top-to": {
+        "x": 260,
+        "y": 75
+      },
+      "q-lifecycle-b-q-context-r-right-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-lifecycle-b-tooling": {
+        "x": 360,
+        "y": 585
+      },
+      "q-plan-b-q-lifecycle-r-sequence-0-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-plan-b-q-lifecycle-r-q-context-r-left-to-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-plan-b-q-lifecycle-r-q-context-r-top-to-to": {
+        "x": 260,
+        "y": 75
+      },
+      "q-market-b-q-plan-r-sequence-0-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-market-b-q-plan-r-q-lifecycle-r-q-context-r-left-to-to-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-samples-b-q-market-r-data-2-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-samples-b-q-market-r-data-3-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-samples-b-q-market-r-q-plan-r-sequence-0-from-from": {
+        "x": 1410,
+        "y": 315
+      },
+      "q-scope-b-q-plan-r-sequence-0-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-scope-b-q-plan-r-sequence-1-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-production-network-fork-join-branch": {
+        "x": 335,
+        "y": 195
+      },
+      "q-production-network-fork-join-join": {
+        "x": 825,
+        "y": 325
+      },
+      "q-production-b-q-lifecycle-r-sequence-0-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-production-b-q-lifecycle-r-sequence-1-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-production-b-q-lifecycle-r-local-tooling-to": {
+        "x": 360,
+        "y": 585
+      },
+      "q-gameplay-b-q-production-r-topology-1-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-gameplay-b-q-production-r-topology-3-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-art-b-q-production-r-topology-2-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-art-b-q-production-r-topology-4-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-pipeline-b-q-production-r-topology-5-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-pipeline-b-q-production-r-assembly-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-testing-b-q-lifecycle-r-sequence-1-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-testing-b-q-lifecycle-r-sequence-2-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-qa-b-q-testing-r-sequence-0-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-qa-b-q-testing-r-q-lifecycle-r-sequence-1-to-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-performance-b-q-testing-r-sequence-0-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-performance-b-q-testing-r-sequence-1-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-release-b-q-lifecycle-r-sequence-2-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-release-b-q-lifecycle-r-sequence-3-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-package-b-q-release-r-sequence-0-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-package-b-q-release-r-q-lifecycle-r-sequence-2-to-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-support-b-q-lifecycle-r-sequence-3-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-support-b-q-lifecycle-r-q-context-r-right-from-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-telemetry-b-q-support-r-sequence-0-from": {
+        "x": 1410,
+        "y": 280
+      },
+      "q-telemetry-b-q-support-r-q-lifecycle-r-sequence-3-to-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-patches-b-q-support-r-sequence-0-to": {
+        "x": 35,
+        "y": 155
+      },
+      "q-patches-b-q-support-r-sequence-1-from": {
+        "x": 1410,
+        "y": 280
+      }
+    },
+    "endOffsets": {
+      "q-lifecycle-r-sequence-0-from": 0.42
+    },
+    "relations": {
+      "q-lifecycle-r-sequence-0": {
+        "waypoints": [
+          {
+            "x": 335,
+            "y": 195
+          },
+          {
+            "x": 335,
+            "y": 266
+          }
+        ],
+        "labelAt": {
+          "x": 349,
+          "y": 225
+        }
+      }
+    },
+    "styles": {
+      "q-lifecycle-r-sequence-0": {
+        "stroke": "#3155A4",
+        "lineWidth": 2
+      }
+    },
+    "pages": {
+      "q-context": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "A-0",
+          "title": "Разработка компьютерной игры",
+          "number": ""
+        }
+      },
+      "q-lifecycle": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "A0",
+          "title": "Жизненный цикл разработки компьютерной игры",
+          "number": ""
+        }
+      },
+      "q-plan": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Подготовить план",
+          "number": ""
+        }
+      },
+      "q-market": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Исследовать рынок",
+          "number": ""
+        }
+      },
+      "q-samples": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Проверка источников рыночных данных",
+          "number": ""
+        }
+      },
+      "q-scope": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Согласовать объём и бюджет",
+          "number": ""
+        }
+      },
+      "q-production": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Произвести игру",
+          "number": ""
+        }
+      },
+      "q-gameplay": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Собрать механику и игровой цикл",
+          "number": ""
+        }
+      },
+      "q-art": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Подготовить графику и звук",
+          "number": ""
+        }
+      },
+      "q-pipeline": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Интегрировать контент и инструменты",
+          "number": ""
+        }
+      },
+      "q-testing": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Провести тестирование",
+          "number": ""
+        }
+      },
+      "q-qa": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Проверить игровой процесс",
+          "number": ""
+        }
+      },
+      "q-performance": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Измерить производительность",
+          "number": ""
+        }
+      },
+      "q-release": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Подготовить релиз",
+          "number": ""
+        }
+      },
+      "q-package": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Проверить комплект поставки",
+          "number": ""
+        }
+      },
+      "q-launch": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Провести подготовку публикации",
+          "number": ""
+        }
+      },
+      "q-store-page": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Проверка материалов страницы магазина",
+          "number": ""
+        }
+      },
+      "q-support": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Поддерживать игру",
+          "number": ""
+        }
+      },
+      "q-telemetry": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Обработать отзывы и телеметрию",
+          "number": ""
+        }
+      },
+      "q-patches": {
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 1450,
+          "height": 760
+        },
+        "showFrame": true,
+        "frame": {
+          "usedAt": "Учебная модель",
+          "author": "Учебный пример CASEMODEL",
+          "date": "02.12.2026",
+          "revision": "1",
+          "lifecycleStatus": "Учебный пример",
+          "template": "ru",
+          "notes": [
+            "Ручные позиции и связи\nсохраняются при повторном открытии."
+          ],
+          "node": "",
+          "title": "Выпустить обновление",
+          "number": ""
+        }
+      }
+    }
+  }
+}

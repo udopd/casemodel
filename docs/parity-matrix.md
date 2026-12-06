@@ -2,6 +2,8 @@
 
 This matrix records the current scope of **CASEMODEL** against AllFusion Process Modeler (BPwin) and deferred ERwin Data Modeler capabilities, per [ARCHITECTURE.md](./ARCHITECTURE.md) and [CONTRACTS.md](./CONTRACTS.md).
 
+Implementation status below does not certify notation/KIT reference conformance, representative-model performance, or deployment/rollback readiness. Those acceptance checks remain tracked in TASKLIST.md.
+
 ## 1. Implemented BPwin Process Modeling Scope (`schemaVersion: 1`)
 
 | Area | Capability | Status | Notes / Implementation |

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { BrowserExportAdapter } from '@/adapters/export/browser-exporter';
 import { downloadFileArtifact } from '@/adapters/files/browser-download';
-import { ElkPlacementAdapter } from '@/adapters/layout/elk-placement';
+import { LayoutWorkerClient } from '@/workers/layout-client';
+import { createScenePreparation } from '@/application/workbench';
 import { DomTextMeasurementAdapter } from '@/adapters/measurement/dom-text-measurement';
 import {
   LocalStorageProjectRepository,
@@ -14,7 +15,6 @@ import {
 import { browserClockPort, browserIdGeneratorPort } from '@/adapters/runtime/browser-ports';
 import { WorkbenchShell } from '@/components/workbench/WorkbenchShell';
 import { formatDiagnosticMessageRu } from '@/i18n/ru';
-import { LayoutWorkerClient } from '@/workers/layout-client';
 import {
   bindingIdSchema,
   boundaryIdSchema,
@@ -211,11 +211,10 @@ function createBuiltInSampleDocument(): ProjectDocument {
 export function EditorEntry() {
   const writerId = useMemo(() => browserIdGeneratorPort.nextId('tab'), []);
   const repository = useMemo(() => new LocalStorageProjectRepository(undefined, writerId), [writerId]);
-  const placementPort = useMemo(() => new ElkPlacementAdapter(), []);
+  const layout = useMemo(() => new LayoutWorkerClient(), []);
+  useEffect(() => () => layout.dispose(), [layout]);
   const textMeasurementPort = useMemo(() => new DomTextMeasurementAdapter(), []);
-  const computePort = useMemo(() => new LayoutWorkerClient(), []);
-  useEffect(() => () => computePort.dispose(), [computePort]);
-
+  const prepareScene = useMemo(() => createScenePreparation(textMeasurementPort, layout, browserIdGeneratorPort), [layout, textMeasurementPort]);
   const acquireTabLock = useCallback(
     (projectId: ProjectId, onReadOnlyChange: (readOnly: boolean) => void) =>
       new TabWriterLock(projectId, writerId, onReadOnlyChange),
@@ -228,12 +227,10 @@ export function EditorEntry() {
       ids={browserIdGeneratorPort}
       repository={repository}
       fileImporter={browserFileImportPort}
-      placementPort={placementPort}
+      placementPort={layout}
       textMeasurementPort={textMeasurementPort}
-      computePort={computePort}
-      createExporter={(options) =>
-        new BrowserExportAdapter({ ...options, formatDiagnostic: formatDiagnosticMessageRu })
-      }
+      computePort={layout}
+      createExporter={options => new BrowserExportAdapter({ ...options, formatDiagnostic: formatDiagnosticMessageRu }, prepareScene, browserIdGeneratorPort).exportSnapshot}
       acquireTabLock={acquireTabLock}
       activeProjectPointer={browserActiveProjectSession}
       onDownloadArtifact={downloadFileArtifact}

@@ -2,12 +2,11 @@ import { z } from 'zod';
 import {
   diagramIdSchema,
   entityIdSchema,
-  jobIdSchema,
   modelIdSchema,
   openIdSchema,
   projectIdSchema,
 } from './ids';
-import { uintSchema, type Result } from './primitives';
+import { uintSchema } from './primitives';
 
 export const snapshotSchema = z.object({
   openId: openIdSchema,
@@ -17,20 +16,7 @@ export const snapshotSchema = z.object({
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 
-export const jobTaskSchema = z.enum(['check', 'place', 'route', 'scene', 'export']);
-export type JobTask = z.infer<typeof jobTaskSchema>;
-
-export const jobSchema = snapshotSchema.extend({
-  jobId: jobIdSchema,
-  task: jobTaskSchema,
-  diagramId: diagramIdSchema.optional(),
-});
-export type Job = z.infer<typeof jobSchema>;
-
-export interface JobReply<T, E> {
-  readonly job: Job;
-  readonly result: Result<T, E>;
-}
+export type { Job, JobReply } from '../../ports/jobs';
 
 export const diagnosticSeveritySchema = z.enum(['warning', 'error']);
 export type DiagnosticSeverity = z.infer<typeof diagnosticSeveritySchema>;

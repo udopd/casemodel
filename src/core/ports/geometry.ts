@@ -52,8 +52,30 @@ export interface RoutingPort {
   route(request: RoutingRequest): Promise<RoutingReply>;
 }
 
+export function isOrthogonalPath(points: readonly Point[]): boolean {
+  return points.length >= 2 && points.every((point, index) =>
+    Number.isFinite(point.x) && Number.isFinite(point.y)
+    && (!index || point.x === points[index - 1]!.x || point.y === points[index - 1]!.y));
+}
+
+const samePoint = (a: Readonly<Point>, b: Readonly<Point>) => a.x === b.x && a.y === b.y;
+
+export function hasAnchoredRouteBatch(request: RoutingRequest, paths: RoutePaths): boolean {
+  if (!hasCompleteRouteBatch(request.endpointPairs, paths)) return false;
+  const anchors = new Map(request.orderedAnchors.map(anchor => [anchor.id, anchor.point]));
+  if (anchors.size !== request.orderedAnchors.length) return false;
+  return request.endpointPairs.every(({ relationId, from, to }) => {
+    const path = paths[relationId]!;
+    if (!path.ok) return true;
+    const start = anchors.get(from);
+    const end = anchors.get(to);
+    return from !== to && Boolean(start && end && isOrthogonalPath(path.value)
+      && samePoint(path.value[0]!, start) && samePoint(path.value.at(-1)!, end));
+  });
+}
+
 // Check the key set on receipt of a successful worker batch before publishing any paths.
-export function hasCompleteRouteBatch(pairs: readonly EndpointPair[], paths: RoutePaths): boolean {
+export function hasCompleteRouteBatch(pairs: readonly Pick<EndpointPair, 'relationId'>[], paths: RoutePaths): boolean {
   const ids = new Set(pairs.map(pair => pair.relationId));
   return ids.size === pairs.length && ids.size === Object.keys(paths).length
     && pairs.every(({ relationId }) => Object.hasOwn(paths, relationId) && paths[relationId] !== undefined);

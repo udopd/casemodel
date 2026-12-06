@@ -1,5 +1,6 @@
 import { KIT_FOOTER_HEIGHT, KIT_HEADER_HEIGHT } from './kit-frame';
-import type { LayoutSettings } from '@/core/ports';
+import { hasAnchoredRouteBatch, type RouteAnchor, type RouteObstacle, type RoutePaths, type RoutingReply, type RoutingRequest } from '@/core/ports/geometry';
+import type { DiagramJob } from '@/core/ports/jobs';
 import {
   err,
   ok,
@@ -8,15 +9,10 @@ import {
   type Diagram,
   type End,
   type EndId,
-  type GeometryError,
-  type GeometryFault,
-  type Job,
-  type JobReply,
   type NodeId,
   type Point,
+  type ProjectDocument,
   type Rect,
-  type RelationId,
-  type RoutePaths,
   type Side,
   type VertexId,
 } from '@/core/schema';
@@ -26,14 +22,7 @@ export interface Size {
   readonly height: number;
 }
 
-export const DEFAULT_LAYOUT_SETTINGS: LayoutSettings = {
-  gridStep: 12,
-  nodePadding: 28,
-  portSpacing: 20,
-  obstacleMargin: 22,
-  feedbackLaneGap: 34,
-  strategyVersion: '2.0',
-};
+export const DEFAULT_ROUTING_SETTINGS = { clearance: 12, bendPenalty: 55, feedbackLaneGap: 34 };
 
 const CORNER_RESERVE = 14;
 
@@ -98,7 +87,7 @@ export function computeMinSizeForPorts(
   diagram: Diagram,
   nodeId: NodeId,
   baseSize: Size,
-  portSpacing = DEFAULT_LAYOUT_SETTINGS.portSpacing,
+  portSpacing = 20,
 ): Size {
   const counts: Record<Side, number> = { left: 0, right: 0, top: 0, bottom: 0 };
   for (const rel of diagram.relations) {
@@ -148,10 +137,10 @@ function computeNodeSideFractions(
     }
   }
 
-  for (const [key, ends] of endsByNodeSide.entries()) {
-    const sepIdx = key.indexOf('::');
-    const nodeId = key.slice(0, sepIdx) as NodeId;
-    const side = key.slice(sepIdx + 2) as Side;
+  for (const ends of endsByNodeSide.values()) {
+    const at = ends[0]?.at;
+    if (!at || !('node' in at)) continue;
+    const { node: nodeId, side } = at;
     const rect = nodeBounds[nodeId];
     const sideLen = rect ? (side === 'left' || side === 'right' ? rect.height : rect.width) : 100;
     const usableReserve = Math.min(CORNER_RESERVE, Math.max(4, sideLen * 0.14));
@@ -254,7 +243,7 @@ function sideNormalOffset(point: Point, side: Side | null, step: number): Point 
   }
 }
 
-function segmentIntersectsRect(a: Point, b: Point, rect: Rect, inset = 2): boolean {
+function segmentIntersectsRect(a: Point, b: Point, rect: Rect, inset = 0): boolean {
   const minX = Math.min(a.x, b.x);
   const maxX = Math.max(a.x, b.x);
   const minY = Math.min(a.y, b.y);
@@ -284,9 +273,9 @@ function polylineAvoidsObstacles(pts: readonly Point[], obstacles: readonly Rect
 export function simplifyOrthogonal(points: readonly Point[]): Point[] {
   const out: Point[] = [];
   for (const pt of points) {
-    const rounded = { x: Math.round(pt.x), y: Math.round(pt.y) };
+    const rounded = pt;
     const prev = out[out.length - 1];
-    if (prev && Math.abs(prev.x - rounded.x) < 0.5 && Math.abs(prev.y - rounded.y) < 0.5) {
+    if (prev && prev.x === rounded.x && prev.y === rounded.y) {
       continue;
     }
     out.push(rounded);
@@ -294,8 +283,8 @@ export function simplifyOrthogonal(points: readonly Point[]): Point[] {
       const a = out[out.length - 3]!;
       const b = out[out.length - 2]!;
       const c = out[out.length - 1]!;
-      const collinearX = Math.abs(a.x - b.x) < 0.5 && Math.abs(b.x - c.x) < 0.5;
-      const collinearY = Math.abs(a.y - b.y) < 0.5 && Math.abs(b.y - c.y) < 0.5;
+      const collinearX = a.x === b.x && b.x === c.x && (b.y - a.y) * (c.y - b.y) >= 0;
+      const collinearY = a.y === b.y && b.y === c.y && (b.x - a.x) * (c.x - b.x) >= 0;
       if (collinearX || collinearY) {
         out.splice(out.length - 2, 1);
       } else {
@@ -304,31 +293,6 @@ export function simplifyOrthogonal(points: readonly Point[]): Point[] {
     }
   }
   return out;
-}
-
-function dedupeSortedCoords(values: number[]): number[] {
-  const sorted = [...values].map((v) => Math.round(v)).sort((a, b) => a - b);
-  const out: number[] = [];
-  for (const v of sorted) {
-    if (out.length === 0 || Math.abs(v - out[out.length - 1]!) >= 2) {
-      out.push(v);
-    }
-  }
-  return out;
-}
-
-function findNearestCoordIndex(sorted: readonly number[], value: number): number {
-  let bestIdx = 0;
-  let bestDist = Infinity;
-  const rounded = Math.round(value);
-  for (let i = 0; i < sorted.length; i += 1) {
-    const d = Math.abs(sorted[i]! - rounded);
-    if (d < bestDist) {
-      bestDist = d;
-      bestIdx = i;
-    }
-  }
-  return bestIdx;
 }
 
 interface SegmentInterval {
@@ -369,6 +333,7 @@ function findOrthogonalVisibilityPath(
   laneOffset: number,
   feedbackGap: number,
   usedSegments: readonly SegmentInterval[],
+  bendPenalty: number,
 ): Point[] | null {
   let minX = Math.min(pStart.x, pEnd.x) - feedbackGap;
   let maxX = Math.max(pStart.x, pEnd.x) + feedbackGap;
@@ -394,13 +359,12 @@ function findOrthogonalVisibilityPath(
   rawXs.push(minX - 18 - laneOffset, maxX + 18 + laneOffset);
   rawYs.push(minY - 18 - laneOffset, maxY + 18 + laneOffset);
 
-  const xs = dedupeSortedCoords(rawXs);
-  const ys = dedupeSortedCoords(rawYs);
-
-  const startIx = findNearestCoordIndex(xs, pStart.x);
-  const startIy = findNearestCoordIndex(ys, pStart.y);
-  const goalIx = findNearestCoordIndex(xs, pEnd.x);
-  const goalIy = findNearestCoordIndex(ys, pEnd.y);
+  const xs = [...new Set(rawXs)].sort((a, b) => a - b);
+  const ys = [...new Set(rawYs)].sort((a, b) => a - b);
+  const startIx = xs.indexOf(pStart.x);
+  const startIy = ys.indexOf(pStart.y);
+  const goalIx = xs.indexOf(pEnd.x);
+  const goalIy = ys.indexOf(pEnd.y);
 
   const W = xs.length;
   const H = ys.length;
@@ -421,7 +385,6 @@ function findOrthogonalVisibilityPath(
     readonly f: number;
   }
 
-  const startPt = { x: xs[startIx]!, y: ys[startIy]! };
   const goalPt = { x: xs[goalIx]!, y: ys[goalIy]! };
   const h = (ix: number, iy: number) =>
     Math.abs(xs[ix]! - goalPt.x) + Math.abs(ys[iy]! - goalPt.y);
@@ -467,7 +430,7 @@ function findOrthogonalVisibilityPath(
       if (!polylineAvoidsObstacles([curPt, nextPt], obstacles)) continue;
 
       const stepLen = Math.abs(nextPt.x - curPt.x) + Math.abs(nextPt.y - curPt.y);
-      const bendCost = nextDir !== cur.dir ? 55 : 0;
+      const bendCost = nextDir !== cur.dir ? bendPenalty : 0;
       const shareCost = intervalPenalty(curPt, nextPt, usedSegments);
       const nextG = cur.g + stepLen + bendCost + shareCost;
       const nextState = stateId(nx, ny, nextDir);
@@ -501,192 +464,152 @@ function findOrthogonalVisibilityPath(
   }
   gridPoints.reverse();
 
-  // Snap endpoints accurately if rounded grid coordinates drifted by <= 1px
-  if (gridPoints.length > 0 && (Math.abs(startPt.x - pStart.x) > 0 || Math.abs(startPt.y - pStart.y) > 0)) {
-    const first = gridPoints[0]!;
-    gridPoints.unshift({ x: pStart.x, y: pStart.y });
-    if (Math.abs(first.x - pStart.x) > 0.5 && Math.abs(first.y - pStart.y) > 0.5) {
-      gridPoints.splice(1, 0, { x: pStart.x, y: first.y });
-    }
-  }
-  if (gridPoints.length > 0) {
-    const last = gridPoints[gridPoints.length - 1]!;
-    if (Math.abs(last.x - pEnd.x) > 0.5 && Math.abs(last.y - pEnd.y) > 0.5) {
-      gridPoints.push({ x: last.x, y: pEnd.y });
-    }
-    gridPoints.push({ x: pEnd.x, y: pEnd.y });
-  }
-
   return simplifyOrthogonal(gridPoints);
 }
 
-/**
- * Computes deterministic orthogonal visibility polylines for all relations without mutating node bounds.
- */
-export function routeDiagramOrthogonal(
-  job: Job,
-  diagram: Diagram,
-  nodeBounds: By<NodeId, Rect>,
-  anchors: By<BoundaryId | VertexId, Point>,
-  manualWaypoints: By<RelationId, readonly Point[]>,
-  clearance = DEFAULT_LAYOUT_SETTINGS.obstacleMargin,
-  pageBounds?: Rect,
-  showFrame?: boolean,
-  endOffsets?: By<EndId, number>,
-): JobReply<RoutePaths, GeometryError> {
-  const endPoints = allocateDiagramEndPoints(diagram, nodeBounds, anchors, endOffsets);
-  const obstacles = diagram.nodes
-    .map((node) => nodeBounds[node.id])
-    .filter((r): r is Rect => Boolean(r));
-  const routes: RoutePaths = {};
-  const usedSegments: SegmentInterval[] = [];
+const inward: Record<Side, Side> = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
 
-  const hasKitFrame = Boolean(pageBounds && showFrame !== false);
-  const frameWorkTop = pageBounds ? pageBounds.y + KIT_HEADER_HEIGHT + 8 : -Infinity;
-  const frameWorkBottom = pageBounds
-    ? pageBounds.y + pageBounds.height - KIT_FOOTER_HEIGHT - 12
-    : Infinity;
-
-  let maxBottom = 540;
-  let minTop = 100;
-  for (const r of obstacles) {
-    if (r.y + r.height + clearance > maxBottom) maxBottom = r.y + r.height + clearance;
-    if (r.y - clearance < minTop) minTop = r.y - clearance;
+export function diagramRoutingRequest(job: DiagramJob<'route'>, doc: ProjectDocument, diagram: Diagram): RoutingRequest {
+  const fixedBounds = Object.fromEntries(diagram.nodes.flatMap(({ id }) => {
+    const bounds = doc.presentation.nodes[id]?.bounds;
+    return bounds ? [[id, bounds]] : [];
+  })) as RoutingRequest['fixedBounds'];
+  const points = allocateDiagramEndPoints(diagram, fixedBounds, doc.presentation.anchors, doc.presentation.endOffsets);
+  const boundarySides = new Map(diagram.boundaries.map(boundary => [boundary.id, boundary.side]));
+  const ends = diagram.relations.flatMap(relation => [relation.from, relation.to]);
+  for (const [id, side] of boundarySides) {
+    const point = doc.presentation.anchors[id];
+    if (!point) continue;
+    const group = ends.filter(({ at }) => 'boundary' in at && at.boundary === id)
+      .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+    group.forEach((end, index) => {
+      const offset = (index - (group.length - 1) / 2) * 12;
+      points.set(end.id, side === 'left' || side === 'right'
+        ? { x: point.x, y: point.y + offset } : { x: point.x + offset, y: point.y });
+    });
   }
-
-  diagram.relations.forEach((rel, relIndex) => {
-    const fromPt = endPoints.get(rel.from.id);
-    const toPt = endPoints.get(rel.to.id);
-    if (!fromPt || !toPt) {
-      routes[rel.id] = err<GeometryFault>({ code: 'unroutable', subjects: [rel.id] });
-      return;
-    }
-
-    const fromSide = 'node' in rel.from.at ? rel.from.at.side : null;
-    const toSide = 'node' in rel.to.at ? rel.to.at.side : null;
-    const fromRect = 'node' in rel.from.at ? nodeBounds[rel.from.at.node] : undefined;
-    const toRect = 'node' in rel.to.at ? nodeBounds[rel.to.at.node] : undefined;
-    const allowedStubRects = [fromRect, toRect].filter((r): r is Rect => Boolean(r));
-
-    const stubLen = Math.max(18, clearance);
-    const pStart = sideNormalOffset(fromPt, fromSide, stubLen);
-    const pEnd = sideNormalOffset(toPt, toSide, stubLen);
-
-    // 1. Honor valid manual orthogonal waypoints if supplied
-    const manual = manualWaypoints[rel.id];
-    if (manual && manual.length > 0) {
-      const candidateManual = buildOrthogonalThroughWaypoints(fromPt, pStart, manual, pEnd, toPt);
-      if (isPolylineOrthogonalAndClear(candidateManual, obstacles, allowedStubRects)) {
-        routes[rel.id] = ok(candidateManual);
-        recordUsedSegments(candidateManual, usedSegments);
-        return;
-      }
-    }
-
-    // 2. Fast L / Z orthogonal candidates when completely unobstructed
-    const midX = Math.round((pStart.x + pEnd.x) / 2);
-    const midY = Math.round((pStart.y + pEnd.y) / 2);
-    const laneOffset = (relIndex % 5) * 8;
-    const fastCandidates: Point[][] = [
-      [fromPt, pStart, { x: pEnd.x, y: pStart.y }, pEnd, toPt],
-      [fromPt, pStart, { x: pStart.x, y: pEnd.y }, pEnd, toPt],
-      [fromPt, pStart, { x: midX, y: pStart.y }, { x: midX, y: pEnd.y }, pEnd, toPt],
-      [fromPt, pStart, { x: pStart.x, y: midY }, { x: pEnd.x, y: midY }, pEnd, toPt],
-    ];
-
-    for (const cand of fastCandidates) {
-      const inner = cand.slice(1, cand.length - 1);
-      if (polylineAvoidsObstacles(inner, obstacles)) {
-        const simplified = simplifyOrthogonal(cand);
-        if (isPolylineOrthogonalAndClear(simplified, obstacles, allowedStubRects)) {
-          routes[rel.id] = ok(simplified);
-          recordUsedSegments(simplified, usedSegments);
-          return;
-        }
-      }
-    }
-
-    // 3. Full orthogonal visibility-grid A* pathfinding around obstacles with feedback lanes
-    const astarInner = findOrthogonalVisibilityPath(
-      pStart,
-      pEnd,
-      obstacles,
-      14,
-      laneOffset,
-      DEFAULT_LAYOUT_SETTINGS.feedbackLaneGap,
-      usedSegments,
-    );
-
-    if (astarInner) {
-      const full = simplifyOrthogonal([fromPt, ...astarInner, toPt]);
-      if (isPolylineOrthogonalAndClear(full, obstacles, allowedStubRects)) {
-        routes[rel.id] = ok(full);
-        recordUsedSegments(full, usedSegments);
-        return;
-      }
-    }
-
-    // 4. Exterior lane deterministic guarantee (under or above diagram corridor, clamped inside KIT frame)
-    const laneStep = (relIndex % 3) * 6;
-    const bottomLaneY = hasKitFrame
-      ? Math.min(frameWorkBottom - laneStep, maxBottom + laneOffset)
-      : maxBottom + laneOffset;
-    const topLaneY = hasKitFrame
-      ? Math.max(frameWorkTop + laneStep, minTop - 16 - laneOffset)
-      : minTop - 16 - laneOffset;
-
-    const exteriorBottom = simplifyOrthogonal([
-      fromPt,
-      pStart,
-      { x: pStart.x, y: bottomLaneY },
-      { x: pEnd.x, y: bottomLaneY },
-      pEnd,
-      toPt,
-    ]);
-    if (isPolylineOrthogonalAndClear(exteriorBottom, obstacles, allowedStubRects)) {
-      routes[rel.id] = ok(exteriorBottom);
-      recordUsedSegments(exteriorBottom, usedSegments);
-      return;
-    }
-
-    const exteriorTop = simplifyOrthogonal([
-      fromPt,
-      pStart,
-      { x: pStart.x, y: topLaneY },
-      { x: pEnd.x, y: topLaneY },
-      pEnd,
-      toPt,
-    ]);
-    if (isPolylineOrthogonalAndClear(exteriorTop, obstacles, allowedStubRects)) {
-      routes[rel.id] = ok(exteriorTop);
-      recordUsedSegments(exteriorTop, usedSegments);
-      return;
-    }
-
-    routes[rel.id] = err<GeometryFault>({ code: 'unroutable', subjects: [rel.id] });
+  const orderedAnchors: RouteAnchor[] = ends.flatMap(end => {
+    const point = points.get(end.id);
+    const outward = 'node' in end.at ? end.at.side
+      : 'boundary' in end.at ? inward[boundarySides.get(end.at.boundary) ?? 'left'] : 'right';
+    return point ? [{ id: end.id, at: end.at, order: end.order, point, outward }] : [];
   });
-
-  return { job, result: ok(routes) };
+  const page = doc.presentation.pages[diagram.id];
+  const obstacles: RouteObstacle[] = [];
+  if (page && page.showFrame !== false) {
+    const { x, y, width, height } = page.bounds;
+    const header = Math.min(KIT_HEADER_HEIGHT, height / 4);
+    const footer = Math.min(KIT_FOOTER_HEIGHT, height / 4);
+    const terminalEnds = (side: Side) => ends.flatMap(({ id, at }) =>
+      'boundary' in at && boundarySides.get(at.boundary) === side ? [id] : []);
+    obstacles.push(
+      { kind: 'frame', subject: diagram.id, bounds: { x, y, width, height: header }, terminalEnds: terminalEnds('top') },
+      { kind: 'frame', subject: diagram.id, bounds: { x, y: y + height - footer, width, height: footer }, terminalEnds: terminalEnds('bottom') },
+    );
+  }
+  return {
+    job, fixedBounds, orderedAnchors, obstacles,
+    endpointPairs: diagram.relations.map(relation => {
+      const from = points.get(relation.from.id);
+      const to = points.get(relation.to.id);
+      const feedback = 'node' in relation.from.at && 'node' in relation.to.at
+        && (relation.from.at.node === relation.to.at.node || Boolean(from && to && from.x >= to.x));
+      return { relationId: relation.id, from: relation.from.id, to: relation.to.id, feedback };
+    }),
+    waypoints: Object.fromEntries(diagram.relations.map(relation =>
+      [relation.id, doc.presentation.relations[relation.id]?.waypoints ?? []])),
+    settings: DEFAULT_ROUTING_SETTINGS,
+    seed: 42,
+  };
 }
 
-function buildOrthogonalThroughWaypoints(
-  fromPt: Point,
-  pStart: Point,
-  waypoints: readonly Point[],
-  pEnd: Point,
-  toPt: Point,
-): Point[] {
-  const out: Point[] = [fromPt, pStart];
-  const chain = [...waypoints, pEnd];
-  for (const target of chain) {
-    const prev = out[out.length - 1]!;
-    if (Math.abs(prev.x - target.x) >= 0.5 && Math.abs(prev.y - target.y) >= 0.5) {
-      out.push({ x: target.x, y: prev.y });
+function inflate(rect: Rect, margin: number): Rect {
+  return { x: rect.x - margin, y: rect.y - margin, width: rect.width + 2 * margin, height: rect.height + 2 * margin };
+}
+
+function terminalStub(anchor: RouteAnchor, request: RoutingRequest): Point | null {
+  const { point, at, outward } = anchor;
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+  const { clearance } = request.settings;
+  const own = 'node' in at ? request.fixedBounds[at.node] : undefined;
+  if ('node' in at && (!own || outward !== at.side)) return null;
+  if (own && ((outward === 'left' && point.x !== own.x) || (outward === 'right' && point.x !== own.x + own.width)
+    || (outward === 'top' && point.y !== own.y) || (outward === 'bottom' && point.y !== own.y + own.height)
+    || point.x < own.x || point.x > own.x + own.width || point.y < own.y || point.y > own.y + own.height)) return null;
+  let length = 'vertex' in at ? 0 : clearance;
+  const forbidden = Object.entries(request.fixedBounds).flatMap(([id, rect]) =>
+    rect && !('node' in at && at.node === id) ? [inflate(rect, clearance)] : []);
+  for (const reservation of request.obstacles) {
+    const rect = inflate(reservation.bounds, clearance);
+    if (!reservation.terminalEnds.includes(anchor.id) || point.x < rect.x || point.x > rect.x + rect.width
+      || point.y < rect.y || point.y > rect.y + rect.height) {
+      forbidden.push(rect);
+      continue;
     }
-    out.push(target);
+    const exit = { left: point.x - rect.x, right: rect.x + rect.width - point.x,
+      top: point.y - rect.y, bottom: rect.y + rect.height - point.y };
+    length = Math.max(length, exit[outward]);
   }
-  out.push(toPt);
-  return simplifyOrthogonal(out);
+  const stub = sideNormalOffset(point, outward, length);
+  return polylineAvoidsObstacles([point, stub], forbidden) ? stub : null;
+}
+
+export function routeDiagramOrthogonal(request: RoutingRequest): RoutingReply {
+  const { job, endpointPairs, orderedAnchors, settings, seed } = request;
+  const anchors = new Map(orderedAnchors.map(anchor => [anchor.id, anchor]));
+  const failure = () => ({ job, result: err({ code: 'unroutable', subjects: [job.diagramId] }) } satisfies RoutingReply);
+  if (anchors.size !== orderedAnchors.length || new Set(endpointPairs.map(pair => pair.relationId)).size !== endpointPairs.length
+    || ![settings.clearance, settings.bendPenalty].every(value => Number.isFinite(value) && value >= 0)
+    || !Number.isFinite(settings.feedbackLaneGap) || settings.feedbackLaneGap <= 0
+    || !Number.isSafeInteger(seed) || seed < 0) return failure();
+  const nodes = Object.values(request.fixedBounds).filter((rect): rect is Rect => rect !== undefined)
+    .map(rect => inflate(rect, settings.clearance));
+  const obstacles = [...nodes, ...request.obstacles.map(obstacle => inflate(obstacle.bounds, settings.clearance))];
+  const routes = Object.create(null) as RoutePaths;
+  const usedSegments: SegmentInterval[] = [];
+  const sorted = [...endpointPairs].sort((a, b) => a.relationId.localeCompare(b.relationId));
+
+  for (const [index, { relationId, from, to, feedback }] of sorted.entries()) {
+    routes[relationId] = err({ code: 'unroutable', subjects: [relationId] });
+    const start = anchors.get(from);
+    const end = anchors.get(to);
+    if (!start || !end || from === to) continue;
+    const a = terminalStub(start, request);
+    const b = terminalStub(end, request);
+    if (!a || !b) continue;
+    const laneOffset = ((index + seed % 5) % 5) * 8;
+    const manual = Object.hasOwn(request.waypoints, relationId) ? request.waypoints[relationId] ?? [] : [];
+    if (manual.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) continue;
+    const gap = settings.feedbackLaneGap + laneOffset;
+    const approach = manual.at(-1) ?? a;
+    const below = (rects: readonly Rect[]) => Math.max(a.y, b.y, ...rects.map(rect => rect.y + rect.height)) + gap;
+    const above = (rects: readonly Rect[]) => Math.min(a.y, b.y, ...rects.map(rect => rect.y)) - gap;
+    const exterior = feedback ? [below(nodes), above(nodes), below(obstacles), above(obstacles)]
+      .map(y => [{ x: approach.x, y }, { x: b.x, y }])
+      .find(lane => polylineAvoidsObstacles(lane, obstacles)) : undefined;
+    const stops = [a, ...manual, ...(exterior ?? []), b];
+    const inner: Point[] = [a];
+    let complete = true;
+    for (let i = 1; i < stops.length; i += 1) {
+      const p = stops[i - 1]!;
+      const q = stops[i]!;
+      const candidates = [[p, { x: q.x, y: p.y }, q], [p, { x: p.x, y: q.y }, q]];
+      const path = candidates.find(candidate => polylineAvoidsObstacles(candidate, obstacles))
+        ?? findOrthogonalVisibilityPath(p, q, obstacles, 0, laneOffset, settings.feedbackLaneGap, usedSegments, settings.bendPenalty);
+      if (!path || !polylineAvoidsObstacles(path, obstacles)) {
+        complete = false;
+        break;
+      }
+      inner.push(...path.slice(1));
+    }
+    if (!complete) continue;
+    const path = manual.length ? [start.point, ...inner, end.point].filter((pt, i, all) =>
+      !i || pt.x !== all[i - 1]!.x || pt.y !== all[i - 1]!.y) : simplifyOrthogonal([start.point, ...inner, end.point]);
+    if (path.length < 2) continue;
+    routes[relationId] = ok(path);
+    recordUsedSegments(path, usedSegments);
+  }
+  return hasAnchoredRouteBatch(request, routes) ? { job, result: ok(routes) } : failure();
 }
 
 function recordUsedSegments(pts: readonly Point[], out: SegmentInterval[]): void {
@@ -704,7 +627,7 @@ function recordUsedSegments(pts: readonly Point[], out: SegmentInterval[]): void
 }
 
 /**
- * Picks a clear segment midpoint for edge labels, avoiding obstacle intersections and previously placed labels.
+ * Picks a clear segment midpoint for edge labels, avoiding obstacle intersections.
  */
 export function findBestLabelPosition(
   pts: readonly Point[],

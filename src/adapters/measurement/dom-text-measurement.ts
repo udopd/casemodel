@@ -1,71 +1,88 @@
-import type { TextMeasurement, TextMeasurementPort } from '@/core/ports';
-import type { FontKey } from '@/core/schema';
+import type { FontKey, MeasurementPort, MeasurementReply, MeasurementRequest, TextMetrics, TextSpec } from '@/core/ports/measurement';
 
-function resolveCanvasFontSpec(font: FontKey, size: number): string {
-  switch (font) {
-    case 'inter-regular':
-      return `400 ${size}px "Inter", system-ui, sans-serif`;
-    case 'inter-semibold':
-      return `600 ${size}px "Inter", system-ui, sans-serif`;
-    case 'plex-mono-regular':
-      return `400 ${size}px "IBM Plex Mono", monospace`;
-  }
+export const DIAGRAM_FONTS = {
+  'inter-regular': { family: 'Inter', weight: 400, asset: 'inter' },
+  'inter-semibold': { family: 'Inter', weight: 600, asset: 'inter' },
+  'plex-mono-regular': { family: 'IBM Plex Mono', weight: 400, asset: 'ibm-plex-mono' },
+} satisfies Record<FontKey, { family: string; weight: number; asset: string }>;
+
+function wrappedLines(ctx: CanvasRenderingContext2D, spec: TextSpec): string[] {
+  return spec.text.split(/\r\n|\r|\n/).flatMap(line => {
+    if (spec.maxWidth === null || !line) return [line];
+    const lines: string[] = [];
+    let pending = '';
+    const limit = spec.maxWidth;
+    for (const token of line.match(/\s+|\S+/gu) ?? []) {
+      if (pending && ctx.measureText(pending + token).width > limit) {
+        lines.push(pending);
+        pending = '';
+      }
+      for (const char of token) {
+        if (pending && ctx.measureText(pending + char).width > limit) {
+          lines.push(pending);
+          pending = '';
+        }
+        pending += char;
+      }
+    }
+    return [...lines, pending];
+  });
 }
 
-/**
- * Measures text bounds using an off-screen Canvas 2D context in browsers and a deterministic heuristic otherwise.
- */
-export class DomTextMeasurementAdapter implements TextMeasurementPort {
+export class DomTextMeasurementAdapter implements MeasurementPort {
   private ctx: CanvasRenderingContext2D | null = null;
 
-  private getContext(): CanvasRenderingContext2D | null {
-    if (this.ctx) return this.ctx;
-    if (typeof document === 'undefined') return null;
-    const canvas = document.createElement('canvas');
-    this.ctx = canvas.getContext('2d');
-    return this.ctx;
-  }
-
-  measureText(text: string, font: FontKey, fontSize: number, maxWidth = 190): TextMeasurement {
-    const clean = text.trim();
-    if (!clean) {
-      return { width: 24, height: Math.round(fontSize * 1.4) };
+  async measure({ job, requestId, spec }: MeasurementRequest): Promise<MeasurementReply> {
+    const identity = { job, requestId };
+    if (typeof document === 'undefined' || !document.fonts) {
+      return { ...identity, result: { ok: false, error: { code: 'fontUnavailable', font: spec.font } } };
+    }
+    if (![spec.textSize, spec.lineHeight, spec.maxWidth ?? 1].every(value => Number.isFinite(value) && value > 0)) {
+      return { ...identity, result: { ok: false, error: { code: 'failed' } } };
+    }
+    const { family, weight } = DIAGRAM_FONTS[spec.font];
+    const font = `${weight} ${spec.textSize}px "${family}"`;
+    try {
+      const faces = await document.fonts.load(font, spec.text + ' Аa');
+      if (faces.length === 0 || faces.some(face => face.status !== 'loaded')) throw new Error('Missing bundled face');
+    } catch {
+      return { ...identity, result: { ok: false, error: { code: 'fontUnavailable', font: spec.font } } };
     }
 
-    const ctx = this.getContext();
-    if (ctx) {
-      ctx.font = resolveCanvasFontSpec(font, fontSize);
-      const words = clean.split(/\s+/);
-      let maxLineW = 0;
-      let lines = 1;
-      let line = '';
-
-      for (const word of words) {
-        const candidate = line ? `${line} ${word}` : word;
-        const m = ctx.measureText(candidate).width;
-        if (m <= maxWidth || !line) {
-          line = candidate;
-          if (m > maxLineW) maxLineW = m;
-        } else {
-          lines += 1;
-          line = word;
-          const wm = ctx.measureText(word).width;
-          if (wm > maxLineW) maxLineW = wm;
-        }
-      }
-
-      return {
-        width: Math.ceil(Math.min(240, maxLineW)),
-        height: Math.ceil(lines * fontSize * 1.38),
+    try {
+      this.ctx ??= document.createElement('canvas').getContext('2d');
+      const ctx = this.ctx;
+      if (!ctx) throw new Error('Canvas 2D is unavailable');
+      ctx.font = font;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.direction = 'ltr';
+      ctx.fontKerning = 'auto';
+      const fontMetrics = ctx.measureText('Аg');
+      const ascent = fontMetrics.fontBoundingBoxAscent;
+      const descent = fontMetrics.fontBoundingBoxDescent;
+      const firstBaseline = (spec.lineHeight - ascent - descent) / 2 + ascent;
+      const metrics: TextMetrics = {
+        width: 0,
+        height: 0,
+        lines: wrappedLines(ctx, spec).map((text, index) => {
+          const m = ctx.measureText(text);
+          const y = firstBaseline + index * spec.lineHeight;
+          const width = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
+          const height = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+          return {
+            text, baseline: { x: 0, y }, advance: m.width,
+            inkBounds: width > 0 && height > 0
+              ? { x: -m.actualBoundingBoxLeft, y: y - m.actualBoundingBoxAscent, width, height } : null,
+          };
+        }),
       };
+      metrics.width = Math.max(0, ...metrics.lines.map(line => line.advance));
+      metrics.height = metrics.lines.length * spec.lineHeight;
+      if (!Number.isFinite(firstBaseline) || !Number.isFinite(metrics.width)) throw new Error('Incomplete canvas metrics');
+      return { ...identity, result: { ok: true, value: metrics } };
+    } catch {
+      return { ...identity, result: { ok: false, error: { code: 'failed' } } };
     }
-
-    const avgW = font === 'plex-mono-regular' ? fontSize * 0.62 : fontSize * 0.56;
-    const singleW = clean.length * avgW;
-    const lines = Math.max(1, Math.min(4, Math.ceil(singleW / Math.max(80, maxWidth - 20))));
-    return {
-      width: Math.ceil(Math.min(220, singleW)),
-      height: Math.ceil(lines * fontSize * 1.38),
-    };
   }
 }

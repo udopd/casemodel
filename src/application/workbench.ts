@@ -1,20 +1,22 @@
-import { encodeUtf8, decodeUtf8 } from '@/core/generators/utf8';
+import { decodeUtf8 } from '@/core/generators/utf8';
 import {
   apply,
   createFreshProjectDocument,
   renameProjectDocument,
 } from '@/core/engine/dispatch';
-import { DEFAULT_LAYOUT_SETTINGS, routeDiagramOrthogonal } from '@/core/layout/bounds';
-import { computeDefaultAnchorsForDiagram } from '@/core/layout/placement';
-import { buildDrawingScene, sceneToPortableSvg } from '@/core/generators/scene';
+import { diagramRoutingRequest, routeDiagramOrthogonal } from '@/core/layout/bounds';
+import { hasAnchoredRouteBatch, type GeometryError, type PlacementPort, type PlacementRequest, type RoutePaths, type RoutingPort } from '@/core/ports/geometry';
+import { matchesJob, type DiagramJob, type JobReply, type ModelJob } from '@/core/ports/jobs';
+import { matchesMeasurement, type MeasuredText, type MeasurementPort, type TextSpec } from '@/core/ports/measurement';
+import { hasExportScope, type ExportError, type ExportRequest, type ExportSnapshot, type FileArtifact, type PrepareScene } from '@/core/ports/export';
+import { BPWIN_SYMBOLS } from '@/core/generators/symbols';
+import { computeDefaultAnchorsForDiagram, DEFAULT_PLACEMENT_SETTINGS, fitsPlacement, measuredNodeSize } from '@/core/layout/placement';
+import { buildDrawingScene, nodeTitle, sceneTextSpecs } from '@/core/generators/scene';
 import type {
   CheckModelError,
   ClockPort,
-  WorkbenchExportPort,
   IdGeneratorPort,
-  WorkbenchPlacementPort,
   RepositoryPort,
-  TextMeasurementPort,
   WholeModelCheckValue,
 } from '@/core/ports';
 import {
@@ -30,11 +32,6 @@ import {
   type DiagramId,
   type Edit,
   type EditError,
-  type ExportError,
-  type ExportRequest,
-  type FileArtifact,
-  type Job,
-  type JobReply,
   type NodeId,
   type OpenFileError,
   type ProjectDocument,
@@ -42,7 +39,6 @@ import {
   type ProjectionIds,
   type RepositoryError,
   type Result,
-  type RoutePaths,
   type SavedProjectReceipt,
   type UInt,
 } from '@/core/schema';
@@ -280,191 +276,176 @@ export function runModelValidationCheck(
   openIdRaw: string,
   ids: IdGeneratorPort,
 ): JobReply<WholeModelCheckValue, CheckModelError> {
-  const model = doc.models[0];
-  const job: Job = {
-    openId: openIdSchema.parse(openIdRaw),
-    projectId: doc.id,
-    modelId: model?.id ?? modelIdSchema.parse('mdl_missing'),
-    revision: doc.revision,
-    jobId: jobIdSchema.parse(ids.nextId('job')),
-    task: 'check',
+  const job = makeWorkbenchJob(doc, openIdRaw, ids, 'check');
+  const reply = checkWholeModel(job, doc);
+  return matchesJob(job, reply.job) ? reply : { job, result: err('failed') };
+}
+
+
+export function makeWorkbenchJob<Task extends 'check' | 'place' | 'route' | 'scene' | 'export'>(
+  doc: ProjectDocument, openIdRaw: string, ids: IdGeneratorPort, task: Task,
+) {
+  return {
+    openId: openIdSchema.parse(openIdRaw), projectId: doc.id,
+    modelId: doc.models[0]?.id ?? modelIdSchema.parse('mdl_missing'),
+    revision: doc.revision, jobId: jobIdSchema.parse(ids.nextId('job')), task,
   };
-  return checkWholeModel(job, doc);
 }
 
-/**
- * Computes orthogonal routes for a single diagram using its page geometry and endOffsets.
- */
-export function computeDiagramRoutes(
-  doc: ProjectDocument,
-  diagramId: DiagramId,
-  openIdRaw: string,
-  ids: IdGeneratorPort,
-): RoutePaths {
-  const model = doc.models[0];
-  const diagram = model?.diagrams.find((d) => d.id === diagramId);
-  if (!model || !diagram) return {};
-
-  const manualWaypoints: Record<string, readonly { readonly x: number; readonly y: number }[]> = {};
-  for (const rel of diagram.relations) {
-    const rp = doc.presentation.relations[rel.id];
-    if (rp && rp.waypoints.length > 0) {
-      manualWaypoints[rel.id] = rp.waypoints;
-    }
-  }
-
-  const page = doc.presentation.pages[diagram.id];
-  const reply = routeDiagramOrthogonal(
-    {
-      openId: openIdSchema.parse(openIdRaw),
-      projectId: doc.id,
-      modelId: model.id,
-      revision: doc.revision,
-      jobId: jobIdSchema.parse(ids.nextId('job')),
-      task: 'route',
-      diagramId: diagram.id,
-    },
-    diagram,
-    doc.presentation.nodes
-      ? Object.fromEntries(
-          Object.entries(doc.presentation.nodes).map(([k, v]) => [k, v?.bounds]),
-        )
-      : {},
-    doc.presentation.anchors,
-    manualWaypoints,
-    DEFAULT_LAYOUT_SETTINGS.obstacleMargin,
-    page?.bounds,
-    page?.showFrame,
-    doc.presentation.endOffsets,
-  );
-  return reply.result.ok ? reply.result.value : {};
+export function computeAllDiagramRoutes(
+  doc: ProjectDocument, openIdRaw: string, ids: IdGeneratorPort,
+): Record<string, RoutePaths> {
+  return computeRoutesForDiagrams(doc, (doc.models[0]?.diagrams ?? []).map(d => d.id), openIdRaw, ids);
 }
 
-/**
- * Incrementally computes orthogonal routes only for the specified diagram IDs,
- * preserving existing routes for unaffected diagrams and pruning deleted ones.
- */
 export function computeRoutesForDiagrams(
-  doc: ProjectDocument,
-  diagramIds: readonly DiagramId[],
-  openIdRaw: string,
-  ids: IdGeneratorPort,
+  doc: ProjectDocument, diagramIds: readonly DiagramId[], openIdRaw: string, ids: IdGeneratorPort,
   existingRoutes: Record<string, RoutePaths> = {},
 ): Record<string, RoutePaths> {
-  const model = doc.models[0];
-  if (!model) return {};
-
-  const validIds = new Set(model.diagrams.map((d) => d.id));
-  const out: Record<string, RoutePaths> = {};
-  for (const [key, routes] of Object.entries(existingRoutes)) {
-    if (validIds.has(key as DiagramId)) {
-      out[key] = routes;
+  const diagrams = doc.models[0]?.diagrams ?? [];
+  const out: Record<string, RoutePaths> = Object.create(null);
+  for (const diagram of diagrams) if (existingRoutes[diagram.id]) out[diagram.id] = existingRoutes[diagram.id]!;
+  for (const diagram of diagrams.filter(d => diagramIds.includes(d.id))) {
+    delete out[diagram.id];
+    const job = { ...makeWorkbenchJob(doc, openIdRaw, ids, 'route'), diagramId: diagram.id };
+    const request = diagramRoutingRequest(job, doc, diagram);
+    const reply = routeDiagramOrthogonal(request);
+    if (matchesJob(job, reply.job) && reply.result.ok && hasAnchoredRouteBatch(request, reply.result.value)) {
+      out[diagram.id] = reply.result.value;
     }
-  }
-
-  const targets = new Set(diagramIds);
-  for (const diagramId of targets) {
-    if (!validIds.has(diagramId)) continue;
-    out[diagramId] = computeDiagramRoutes(doc, diagramId, openIdRaw, ids);
   }
   return out;
 }
 
-/**
- * Computes orthogonal routes for every diagram in the document.
- */
-export function computeAllDiagramRoutes(
-  doc: ProjectDocument,
-  openIdRaw: string,
-  ids: IdGeneratorPort,
-): Record<string, RoutePaths> {
-  const model = doc.models[0];
-  if (!model) return {};
-  return computeRoutesForDiagrams(
-    doc,
-    model.diagrams.map((d) => d.id),
-    openIdRaw,
-    ids,
-  );
+async function measureForJob(
+  port: MeasurementPort,
+  job: DiagramJob<'place' | 'scene'>,
+  specs: readonly TextSpec[],
+  isCurrent: () => boolean,
+): Promise<Result<MeasuredText[], 'cancelled' | 'unmeasured'>> {
+  const requests = specs.map((spec, requestId) => ({ job, requestId, spec }));
+  if (!isCurrent()) return err('cancelled');
+  const results = await Promise.all(requests.map(async request => {
+    try {
+      return await port.measure(request);
+    } catch {
+      return null;
+    }
+  }));
+  if (!isCurrent()) return err('cancelled');
+  const measurements: MeasuredText[] = [];
+  for (const [index, request] of requests.entries()) {
+    const reply = results[index];
+    if (!reply) return err('unmeasured');
+    if (!matchesMeasurement(request, reply)) return err('cancelled');
+    if (!reply.result.ok) return err(reply.result.error.code === 'cancelled' ? 'cancelled' : 'unmeasured');
+    const metrics = reply.result.value;
+    if (!Number.isFinite(metrics.width) || metrics.width < 0 || !Number.isFinite(metrics.height)
+      || metrics.height <= 0 || !metrics.lines.length || metrics.lines.some(line =>
+        ![line.baseline.x, line.baseline.y, line.advance].every(Number.isFinite) || line.advance < 0
+        || (line.inkBounds !== null && (!Object.values(line.inkBounds).every(Number.isFinite)
+          || line.inkBounds.width <= 0 || line.inkBounds.height <= 0)))) return err('unmeasured');
+    measurements.push({ spec: request.spec, metrics });
+  }
+  return ok(measurements);
 }
 
-/**
- * Computes deterministic auto-layout action using injected WorkbenchPlacementPort + TextMeasurementPort.
- */
 export async function buildAutoLayoutActionForDiagram(
   doc: ProjectDocument,
-  diagramId: DiagramId,
-  placement: WorkbenchPlacementPort,
-  textMeasurer: TextMeasurementPort,
-  openIdRaw: string,
-  ids: IdGeneratorPort,
-): Promise<Action | null> {
-  const model = doc.models[0];
-  const diagram = model?.diagrams.find((d) => d.id === diagramId);
-  if (!model || !diagram) return null;
+  job: DiagramJob<'place'>,
+  placement: PlacementPort,
+  textMeasurer: MeasurementPort,
+  isCurrent: () => boolean,
+): Promise<Result<Action, GeometryError>> {
+  const model = doc.models.find(candidate => candidate.id === job.modelId);
+  const diagram = model?.diagrams.find(d => d.id === job.diagramId);
+  const cancelled = () => err<GeometryError>({ code: 'cancelled', subjects: [job.diagramId] });
+  if (!model || !diagram || !isCurrent()) return cancelled();
 
-  const conceptNames = new Map(model.dictionary.map((c) => [c.id, c.name]));
-  const currentBounds = Object.fromEntries(
-    diagram.nodes.map((n) => [n.id, doc.presentation.nodes[n.id]?.bounds]),
-  );
-  const pins = Object.fromEntries(
-    diagram.nodes.map((n) => [n.id, doc.presentation.nodes[n.id]?.pinned ?? false]),
-  );
-  const measuredSizes = Object.fromEntries(
-    diagram.nodes.map((n) => {
-      const label =
-        n.kind === 'external' || n.kind === 'store'
-          ? (conceptNames.get(n.concept) ?? n.concept)
-          : n.kind === 'junction'
-            ? n.op
-            : n.kind === 'activity' || n.kind === 'process' || n.kind === 'uow' || n.kind === 'referent'
-              ? n.name
-              : '';
-      return [n.id, textMeasurer.measureText(label, 'inter-regular', 12, 180)];
-    }),
-  );
-
-  const job: Job = {
-    openId: openIdSchema.parse(openIdRaw),
-    projectId: doc.id,
-    modelId: model.id,
-    revision: doc.revision,
-    jobId: jobIdSchema.parse(ids.nextId('job')),
-    task: 'place',
-    diagramId,
+  const names = new Map(model.dictionary.map(concept => [concept.id, concept.name]));
+  const specs: TextSpec[] = diagram.nodes.map(node => ({
+    text: nodeTitle(node, diagram, names),
+    font: node.kind === 'junction' ? 'inter-semibold' : 'inter-regular',
+    textSize: node.kind === 'junction' ? 15 : 12, lineHeight: node.kind === 'junction' ? 19 : 14,
+    maxWidth: node.kind === 'junction' ? null : 180,
+  }));
+  const measured = await measureForJob(textMeasurer, job, specs, isCurrent);
+  if (!measured.ok) return err({ code: measured.error, subjects: [diagram.id] });
+  const request: PlacementRequest = {
+    job, mode: 'auto', diagram,
+    currentBounds: Object.fromEntries(diagram.nodes.flatMap(({ id }) => {
+      const current = doc.presentation.nodes[id];
+      return current ? [[id, current.bounds]] : [];
+    })),
+    measuredSizes: Object.fromEntries(diagram.nodes.map((node, index) => [
+      node.id, measuredNodeSize(diagram, node, measured.value[index]!.metrics, BPWIN_SYMBOLS.nodes[node.kind].viewBox),
+    ])),
+    pinned: diagram.nodes.filter(node => doc.presentation.nodes[node.id]?.pinned).map(node => node.id),
+    settings: DEFAULT_PLACEMENT_SETTINGS, seed: 42,
   };
+  const reply = await placement.place(request).catch(() => null);
+  if (!isCurrent()) return cancelled();
+  if (!reply) return err({ code: 'noSpace', subjects: [diagram.id] });
+  if (!matchesJob(job, reply.job)) return cancelled();
+  if (!reply.result.ok) return reply.result;
+  if (!fitsPlacement(request, reply.result.value)) return err({ code: 'noSpace', subjects: [diagram.id] });
+  return ok({
+    kind: 'applyAutoLayout', diagram: diagram.id, bounds: reply.result.value,
+    anchors: computeDefaultAnchorsForDiagram(diagram, reply.result.value, doc.presentation.anchors,
+      doc.presentation.pages[diagram.id]?.bounds),
+  });
+}
 
-  const placedReply = await placement.place(
-    job,
-    'auto',
-    diagram,
-    currentBounds,
-    measuredSizes,
-    pins,
-    DEFAULT_LAYOUT_SETTINGS,
-    42,
-  );
-  if (!placedReply.result.ok) return null;
+export function createScenePreparation(measurement: MeasurementPort, routing: RoutingPort, ids: IdGeneratorPort): PrepareScene {
+  return async (frozenDoc, owner, diagramId, isCurrent) => {
+    const cancelled = () => err<GeometryError>({ code: 'cancelled', subjects: [diagramId] });
+    const diagram = frozenDoc.models.find(model => model.id === owner.modelId)?.diagrams.find(d => d.id === diagramId);
+    if (!isCurrent()) return cancelled();
+    if (!diagram) return err({ code: 'unroutable', subjects: [diagramId] });
+    const routeJob = { ...owner, jobId: jobIdSchema.parse(ids.nextId('job')), task: 'route' as const, diagramId };
+    const request = diagramRoutingRequest(routeJob, frozenDoc, diagram);
+    const route = await routing.route(request).catch(() => null);
+    if (!isCurrent()) return cancelled();
+    if (!route) return err({ code: 'unroutable', subjects: [diagramId] });
+    if (!matchesJob(routeJob, route.job)) return cancelled();
+    if (!route.result.ok) return route.result;
+    if (!hasAnchoredRouteBatch(request, route.result.value)) return err({ code: 'unroutable', subjects: [diagramId] });
 
-  const pageBounds = doc.presentation.pages[diagramId]?.bounds ?? {
-    x: 0,
-    y: 0,
-    width: 1020,
-    height: 640,
+    const job = { ...owner, jobId: jobIdSchema.parse(ids.nextId('job')), task: 'scene' as const, diagramId };
+    const inputs = { job, frozenDoc, routes: route.result.value, symbols: BPWIN_SYMBOLS };
+    const specs = sceneTextSpecs(inputs);
+    if (!specs.ok) return specs;
+    const measured = await measureForJob(measurement, job, specs.value, isCurrent);
+    if (!measured.ok) return err({ code: measured.error, subjects: [diagramId] });
+    const reply = buildDrawingScene({ ...inputs, measurements: measured.value });
+    return isCurrent() && matchesJob(job, reply.job) ? reply.result : cancelled();
   };
-  const nextAnchors = computeDefaultAnchorsForDiagram(
-    diagram,
-    placedReply.result.value,
-    doc.presentation.anchors,
-    pageBounds,
-  );
+}
 
-  return {
-    kind: 'applyAutoLayout',
-    diagram: diagramId,
-    bounds: placedReply.result.value,
-    anchors: nextAnchors,
-  };
+export function makeExportJob(
+  request: ExportRequest, doc: ProjectDocument, openId: string, ids: IdGeneratorPort,
+): DiagramJob<'export'> | ModelJob<'export'> {
+  const job = makeWorkbenchJob(doc, openId, ids, 'export');
+  return request.scope.kind === 'diagram' ? { ...job, diagramId: request.scope.diagramId } : job;
+}
+
+export async function exportSnapshotWithPort(
+  exporter: ExportSnapshot,
+  request: ExportRequest,
+  frozenDoc: ProjectDocument,
+  job: DiagramJob<'export'> | ModelJob<'export'>,
+): Promise<JobReply<FileArtifact, ExportError, DiagramJob<'export'> | ModelJob<'export'>>> {
+  try {
+    if (!hasExportScope(request, frozenDoc, job)) return { job, result: err({ code: 'invalidScope' }) };
+    if (request.format === 'json' || request.format === 'pdf') {
+      if (job.diagramId === undefined) return await exporter(request, frozenDoc, job);
+    } else if (job.diagramId !== undefined) {
+      return await exporter(request, frozenDoc, { ...job, diagramId: job.diagramId });
+    }
+    return { job, result: err({ code: 'invalidScope' }) };
+  } catch {
+    return { job, result: err({ code: 'renderFailed' }) };
+  }
 }
 
 /**
@@ -493,92 +474,6 @@ export function openImportedBytes(
   }
 
   return decodeProjectDocument(parsedJson);
-}
-
-/**
- * Serializes a frozen ProjectDocument snapshot to a portable .bpw.json artifact.
- */
-export function exportProjectJsonArtifact(doc: ProjectDocument): FileArtifact {
-  const serialized = `${JSON.stringify(doc, null, 2)}\n`;
-  const bytes = encodeUtf8(serialized);
-  const safeBase = sanitizeFilename(doc.meta.title) || 'casemodel-project';
-  return {
-    bytes,
-    filename: `${safeBase}.bpw.json`,
-    mimeType: 'application/json',
-  };
-}
-
-/**
- * Builds a standalone portable SVG artifact for a single diagram from a frozen snapshot.
- */
-export function exportDiagramSvgArtifact(
-  doc: ProjectDocument,
-  diagramId: DiagramId,
-  openIdRaw: string,
-  ids: IdGeneratorPort,
-): Result<FileArtifact, ExportError> {
-  const model = doc.models[0];
-  const diagram = model?.diagrams.find((d) => d.id === diagramId);
-  if (!model || !diagram) {
-    return err({ code: 'invalidScope' });
-  }
-
-  const routes = computeDiagramRoutes(doc, diagramId, openIdRaw, ids);
-  const sceneReply = buildDrawingScene(
-    {
-      openId: openIdSchema.parse(openIdRaw),
-      projectId: doc.id,
-      modelId: model.id,
-      revision: doc.revision,
-      jobId: jobIdSchema.parse(ids.nextId('job')),
-      task: 'scene',
-      diagramId,
-    },
-    doc,
-    diagramId,
-    {},
-    routes,
-    { profile: 'bpwin-ru' },
-  );
-
-  if (!sceneReply.result.ok) {
-    if (sceneReply.result.error.code === 'cancelled') {
-      return err({ code: 'cancelled' });
-    }
-    return err({ code: 'geometry', cause: sceneReply.result.error });
-  }
-
-  const svg = sceneToPortableSvg(sceneReply.result.value);
-  const safeBase = sanitizeFilename(diagram.title) || 'diagram';
-  return ok({
-    bytes: encodeUtf8(svg),
-    filename: `${safeBase}.svg`,
-    mimeType: 'image/svg+xml',
-    revision: doc.revision,
-  });
-}
-
-/**
- * Executes an ExportRequest on a frozen document snapshot through an injected WorkbenchExportPort.
- */
-export async function exportSnapshotWithPort(
-  exporter: WorkbenchExportPort,
-  request: ExportRequest,
-  frozenDoc: ProjectDocument,
-  openIdRaw: string,
-  ids: IdGeneratorPort,
-): Promise<JobReply<FileArtifact, ExportError>> {
-  const modelId = frozenDoc.models[0]?.id ?? modelIdSchema.parse('mdl_missing');
-  const job: Job = {
-    openId: openIdSchema.parse(openIdRaw),
-    projectId: frozenDoc.id,
-    modelId,
-    revision: frozenDoc.revision,
-    jobId: jobIdSchema.parse(ids.nextId('job')),
-    task: 'export',
-  };
-  return exporter.exportSnapshot(request, frozenDoc, job);
 }
 
 /**
@@ -620,15 +515,6 @@ export async function loadOrRecoverFromRepository(
     storedRevision: recRes.value.storedRevision,
     recovered: true,
   };
-}
-
-function sanitizeFilename(raw: string): string {
-  return raw
-    .trim()
-    .replace(/[<>:"/\\|?*]+/g, '-')
-    .replace(/\s+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64);
 }
 
 /**

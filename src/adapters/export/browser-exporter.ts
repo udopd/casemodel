@@ -1,9 +1,12 @@
 import { toPng } from 'html-to-image';
 import { jsPDF } from 'jspdf';
-import { buildPdfReportPlan } from '@/core/generators/report-plan';
-import { buildDrawingScene, sceneToPortableSvg } from '@/core/generators/scene';
-import { DEFAULT_LAYOUT_SETTINGS, routeDiagramOrthogonal } from '@/core/layout/bounds';
-import type { WorkbenchExportPort } from '@/core/ports';
+import { buildPdfReportPlan, collectDepthFirstDiagrams } from '@/core/generators/report-plan';
+import { sceneToPortableSvg } from '@/core/generators/scene';
+import { hasExportScope, type ExportSnapshot, type PrepareScene } from '@/core/ports/export';
+import { matchesJob, type DiagramJob, type JobReply, type ModelJob } from '@/core/ports/jobs';
+import { jobIdSchema } from '@/core/schema';
+import type { IdGeneratorPort } from '@/core/ports/runtime';
+import type { GeometryError } from '@/core/ports/geometry';
 import {
   deriveDisplayCodes,
   err,
@@ -14,12 +17,9 @@ import {
   type ExportError,
   type ExportRequest,
   type FileArtifact,
-  type FontKey,
-  type Job,
-  type JobReply,
   type ProjectDocument,
-  type RoutePaths,
 } from '@/core/schema';
+import { DIAGRAM_FONTS } from '@/adapters/measurement/dom-text-measurement';
 import { checkWholeModel } from '@/core/validators/check-model';
 
 export interface ExportProgressUpdate {
@@ -30,9 +30,11 @@ export interface ExportProgressUpdate {
 
 export interface BrowserExportOptions {
   readonly signal?: AbortSignal;
-  readonly onProgress?: (progress: ExportProgressUpdate) => void;
-  readonly loadPdfFontBytes?: (publicPath: string) => Promise<Uint8Array>;
   readonly formatDiagnostic?: (diagnostic: Diagnostic) => string;
+  readonly isCurrent?: () => boolean;
+  readonly onProgress?: (progress: ExportProgressUpdate) => void;
+  readonly loadFontBytes?: (publicPath: string) => Promise<Uint8Array>;
+  readonly rasterize?: (svg: string, width: number, height: number) => Promise<string>;
 }
 
 const PDF_FONT_PATHS = {
@@ -115,381 +117,201 @@ function sanitizeSlug(raw: string): string {
   return clean || 'casemodel';
 }
 
-function parseHexRgb(hex: string): [number, number, number] {
-  const clean = hex.startsWith('#') ? hex.slice(1) : hex;
-  if (clean.length !== 6) return [15, 23, 42];
-  return [
-    Number.parseInt(clean.slice(0, 2), 16),
-    Number.parseInt(clean.slice(2, 4), 16),
-    Number.parseInt(clean.slice(4, 6), 16),
-  ];
-}
+const FONT_SUBSETS = {
+  'cyrillic-ext': 'U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F',
+  cyrillic: 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116',
+  'latin-ext': 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF',
+  latin: 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD',
+};
 
-function applyPdfFont(doc: jsPDF, fontKey: FontKey): void {
-  if (fontKey === 'inter-semibold') {
-    doc.setFont('DejaVuSans', 'bold');
-  } else if (fontKey === 'plex-mono-regular') {
-    doc.setFont('DejaVuSansMono', 'normal');
-  } else {
-    doc.setFont('DejaVuSans', 'normal');
+async function rasterizeDiagram(svg: string, width: number, height: number): Promise<string> {
+  const host = document.createElement('div');
+  host.setAttribute('data-export-surface', 'isolated');
+  Object.assign(host.style, {
+    position: 'fixed', left: '-10000px', top: '0', width: `${width}px`, height: `${height}px`,
+    backgroundColor: '#FFFFFF', pointerEvents: 'none',
+  });
+  host.innerHTML = svg;
+  document.body.appendChild(host);
+  try {
+    // Reset physical and logical insets: computed logical styles can override left/top.
+    return await toPng(host, {
+      pixelRatio: 2, width, height, backgroundColor: '#FFFFFF', fontEmbedCSS: '',
+      style: {
+        position: 'relative', left: '0', top: '0',
+        insetInlineStart: '0', insetInlineEnd: 'auto', insetBlockStart: '0', insetBlockEnd: 'auto',
+      },
+    });
+  } finally {
+    host.remove();
   }
 }
 
-function renderSvgPathToPdf(
-  doc: jsPDF,
-  d: string,
-  ox: number,
-  oy: number,
-  scale: number,
-  hasFill: boolean,
-  hasStroke: boolean,
-): void {
-  // Circle arc shortcut (`a r r 0 1 0 ...`) used for branch/join dots
-  const arcMatch = /^M\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+a\s+(\d+(?:\.\d+)?)\s+/i.exec(
-    d.trim(),
-  );
-  if (arcMatch) {
-    const startX = Number(arcMatch[1]);
-    const r = Number(arcMatch[3]);
-    const yMatch = /^M\s+-?\d+(?:\.\d+)?\s+(-?\d+(?:\.\d+)?)/i.exec(d.trim());
-    const cy = yMatch ? Number(yMatch[1]) : 0;
-    const styleStr = hasFill && hasStroke ? 'FD' : hasFill ? 'F' : 'D';
-    doc.circle(ox + (startX + r) * scale, oy + cy * scale, Math.max(0.8, r * scale), styleStr);
-    return;
+function formatDiagnosticSummaryRu(d: Diagnostic): string {
+  switch (d.messageKey) {
+    case 'idef0.root.context-box-count':
+      return `На A-0 должен быть 1 блок (сейчас ${String(d.params.count ?? 0)}).`;
+    case 'idef0.diagram.box-count-range':
+      return `Рекомендуется 3–6 блоков IDEF0 (сейчас ${String(d.params.count ?? 0)}).`;
+    case 'idef0.segment.invalid-source-side':
+      return 'Выход стрелки IDEF0 выполнен не с правой грани.';
+    case 'idef0.segment.invalid-target-side':
+      return 'Вход стрелки IDEF0 направлен в правую грань (Выход).';
+    case 'idef0.vertex.incomplete':
+      return 'Точка ветвления/слияния IDEF0 имеет неполное число подключённых сегментов.';
+    case 'idef0.boundary.missing-parent-counterpart':
+      return 'Граничная стрелка не связана с родителем и не отмечена как туннель.';
+    case 'dfd.flow.external-to-external':
+      return 'Поток DFD соединяет внешние сущности напрямую.';
+    case 'dfd.flow.external-store':
+      return 'Поток DFD соединяет внешнюю сущность и хранилище напрямую.';
+    case 'dfd.flow.store-to-store':
+      return 'Поток DFD соединяет два хранилища напрямую.';
+    case 'dfd.process.black-hole':
+      return 'Процесс DFD не имеет исходящих потоков.';
+    case 'dfd.process.miracle':
+      return 'Процесс DFD не имеет входящих потоков.';
+    case 'dfd.store.unbalanced-io':
+      return 'Хранилище используется только на чтение или запись.';
+    case 'dfd.balance.parent-mismatch':
+      return 'Граничная связь DFD не сбалансирована с родительской диаграммой.';
+    case 'idef3.uow.direct-branch':
+      return 'Прямое ветвление/слияние на UOW запрещено — используйте перекрёсток.';
+    case 'idef3.junction.incomplete':
+      return 'Перекрёсток IDEF3 имеет неполный состав входов/выходов.';
+    case 'idef3.referent.unresolved':
+      return 'Референт ссылается на отсутствующий объект.';
+    case 'model.binding.orphan':
+      return 'Потеряна связь с родительской границей (orphan).';
+    case 'model.binding.pending':
+      return 'Связь декомпозиции ожидает сопоставления (pending).';
+    default:
+      return d.ruleId;
+  }
+}
+
+function exportGeometryError(error: GeometryError): ExportError {
+  return error.code === 'cancelled' ? { code: 'cancelled' } : { code: 'geometry', cause: error };
+}
+
+export class BrowserExportAdapter {
+  constructor(
+    private readonly options: BrowserExportOptions,
+    private readonly prepareScene: PrepareScene,
+    private readonly ids: IdGeneratorPort,
+  ) {}
+
+  private readonly fontAssets = new Map<string, Promise<string>>();
+
+  private async fontCss(scene: DrawingScene): Promise<string> {
+    const fonts = new Set(scene.items.flatMap(item => item.kind === 'text' ? [item.font] : []));
+    const load = this.options.loadFontBytes ?? defaultFetchFontBytes;
+    const rules = [...fonts].flatMap(font => {
+      const { asset, weight, family } = DIAGRAM_FONTS[font];
+      return Object.entries(FONT_SUBSETS).map(async ([subset, range]) => {
+        const path = `/fonts/${asset}-${subset}-${weight}-normal.woff2`;
+        let encoded = this.fontAssets.get(path);
+        if (!encoded) {
+          encoded = load(path).then(uint8ToBase64);
+          this.fontAssets.set(path, encoded);
+        }
+        const content = await encoded;
+        return `@font-face{font-family:"${family}";font-weight:${weight};src:url(data:font/woff2;base64,${content}) format("woff2");unicode-range:${range}}`;
+      });
+    });
+    return (await Promise.all(rules)).join('\n');
   }
 
-  const tokens = d.match(/[MLQZmlqz]|-?\d+(?:\.\d+)?/g);
-  if (!tokens) return;
+  private async rasterize(svg: string, scene: DrawingScene): Promise<string> {
+    const width = Math.ceil(scene.bounds.width);
+    const height = Math.ceil(scene.bounds.height);
+    if (width > 8192 || height > 8192 || width * height > 8_388_608) throw new Error('Raster dimensions exceed export limit');
+    return (this.options.rasterize ?? rasterizeDiagram)(svg, width, height);
+  }
 
-  let i = 0;
-  let cmd = '';
-  let curX = 0;
-  let curY = 0;
-  let subStartX = 0;
-  let subStartY = 0;
-  let closed = false;
-  let hasSegments = false;
+  private isCurrent = () => !this.options.signal?.aborted && (this.options.isCurrent?.() ?? true);
 
-  const flushSubpath = () => {
-    if (!hasSegments) return;
-    if (closed) doc.close();
-    if (hasFill && hasStroke) doc.fillStroke();
-    else if (hasFill) doc.fill();
-    else if (hasStroke) doc.stroke();
-    hasSegments = false;
-    closed = false;
+  readonly exportSnapshot: ExportSnapshot = async <J extends DiagramJob<'export'> | ModelJob<'export'>>(
+    request: ExportRequest, frozenDoc: ProjectDocument, job: J,
+  ): Promise<JobReply<FileArtifact, ExportError, J>> => {
+    if (!this.isCurrent()) return { job, result: err({ code: 'cancelled' }) };
+    if (!hasExportScope(request, frozenDoc, job)) return { job, result: err({ code: 'invalidScope' }) };
+    try {
+      const reply = await this.renderSnapshot(request, frozenDoc, job);
+      return this.isCurrent() ? reply : { job, result: err({ code: 'cancelled' }) };
+    } catch {
+      return { job, result: err({ code: this.isCurrent() ? 'renderFailed' : 'cancelled' }) };
+    }
   };
 
-  while (i < tokens.length) {
-    const tok = tokens[i]!;
-    if (/^[MLQZ]$/i.test(tok)) {
-      cmd = tok.toUpperCase();
-      i += 1;
-      if (cmd === 'Z') {
-        closed = true;
-        flushSubpath();
-      }
-      continue;
-    }
-
-    if (cmd === 'M') {
-      flushSubpath();
-      const x = Number(tokens[i++]);
-      const y = Number(tokens[i++]);
-      curX = x;
-      curY = y;
-      subStartX = x;
-      subStartY = y;
-      doc.moveTo(ox + x * scale, oy + y * scale);
-      cmd = 'L';
-    } else if (cmd === 'L') {
-      const x = Number(tokens[i++]);
-      const y = Number(tokens[i++]);
-      curX = x;
-      curY = y;
-      doc.lineTo(ox + x * scale, oy + y * scale);
-      hasSegments = true;
-    } else if (cmd === 'Q') {
-      const cx = Number(tokens[i++]);
-      const cy = Number(tokens[i++]);
-      const x2 = Number(tokens[i++]);
-      const y2 = Number(tokens[i++]);
-      // Tessellate quadratic corner smoothly into short straight PDF segments
-      for (const t of [0.25, 0.5, 0.75, 1]) {
-        const omt = 1 - t;
-        const px = omt * omt * curX + 2 * omt * t * cx + t * t * x2;
-        const py = omt * omt * curY + 2 * omt * t * cy + t * t * y2;
-        doc.lineTo(ox + px * scale, oy + py * scale);
-      }
-      curX = x2;
-      curY = y2;
-      hasSegments = true;
-    } else {
-      i += 1;
-    }
-  }
-  void subStartX;
-  void subStartY;
-  flushSubpath();
-}
-
-function drawSceneOnPdfPage(doc: jsPDF, scene: DrawingScene, pageW: number, pageH: number): void {
-  const margin = 18;
-  const usableW = pageW - margin * 2;
-  const usableH = pageH - margin * 2;
-  const scale = Math.min(usableW / scene.bounds.width, usableH / scene.bounds.height);
-  const ox = margin + (usableW - scene.bounds.width * scale) / 2;
-  const oy = margin + (usableH - scene.bounds.height * scale) / 2;
-
-  for (const item of scene.items) {
-    const hasFill = item.style.fill !== null;
-    const hasStroke = item.style.stroke !== null && item.style.lineWidth > 0;
-
-    if (item.style.fill) {
-      const [r, g, b] = parseHexRgb(item.style.fill);
-      doc.setFillColor(r, g, b);
-      doc.setTextColor(r, g, b);
-    }
-    if (item.style.stroke) {
-      const [r, g, b] = parseHexRgb(item.style.stroke);
-      doc.setDrawColor(r, g, b);
-    }
-    doc.setLineWidth(Math.max(0.25, item.style.lineWidth * scale));
-    doc.setLineDashPattern(
-      item.style.dash.length > 0 ? item.style.dash.map((d) => d * scale) : [],
-      0,
-    );
-
-    if (item.kind === 'rect') {
-      const styleStr = hasFill && hasStroke ? 'FD' : hasFill ? 'F' : hasStroke ? 'D' : null;
-      if (!styleStr) continue;
-      const rx = ox + item.bounds.x * scale;
-      const ry = oy + item.bounds.y * scale;
-      const rw = item.bounds.width * scale;
-      const rh = item.bounds.height * scale;
-      if (item.radius > 0) {
-        const rad = item.radius * scale;
-        doc.roundedRect(rx, ry, rw, rh, rad, rad, styleStr);
-      } else {
-        doc.rect(rx, ry, rw, rh, styleStr);
-      }
-    } else if (item.kind === 'path') {
-      renderSvgPathToPdf(doc, item.d, ox, oy, scale, hasFill, hasStroke);
-    } else {
-      applyPdfFont(doc, item.font);
-      doc.setFontSize(Math.max(5.5, item.style.textSize * scale * 0.92));
-      doc.text(item.text, ox + item.baseline.x * scale, oy + item.baseline.y * scale);
-    }
-  }
-  doc.setLineDashPattern([], 0);
-  if (scale < 0.55) {
-    applyPdfFont(doc, 'inter-regular');
-    doc.setFontSize(8);
-    doc.setTextColor(180, 83, 9);
-    doc.text(
-      `Масштаб уменьшен (${Math.round(scale * 100)}%) — для высокой читаемости экспортируйте диаграмму в SVG.`,
-      margin,
-      pageH - 7,
-    );
-  }
-}
-
-function defaultFormatDiagnostic(d: Diagnostic): string {
-  return `${d.ruleId}: ${d.messageKey}`;
-}
-
-function buildRoutesAndSceneForDiagram(
-  frozenDoc: ProjectDocument,
-  diagramId: DiagramId,
-  job: Job,
-): { routes: RoutePaths; scene: DrawingScene } | null {
-  const model = frozenDoc.models[0];
-  const diagram = model?.diagrams.find((d) => d.id === diagramId);
-  if (!model || !diagram) return null;
-
-  const nodeBounds = Object.fromEntries(
-    Object.entries(frozenDoc.presentation.nodes).map(([k, v]) => [k, v?.bounds]),
-  );
-  const manualWaypoints = Object.fromEntries(
-    Object.entries(frozenDoc.presentation.relations).map(([k, v]) => [k, v?.waypoints ?? []]),
-  );
-  const page = frozenDoc.presentation.pages[diagramId];
-
-  const routeReply = routeDiagramOrthogonal(
-    job,
-    diagram,
-    nodeBounds,
-    frozenDoc.presentation.anchors,
-    manualWaypoints,
-    DEFAULT_LAYOUT_SETTINGS.obstacleMargin,
-    page?.bounds,
-    page?.showFrame,
-    frozenDoc.presentation.endOffsets,
-  );
-  if (!routeReply.result.ok) return null;
-
-  const sceneReply = buildDrawingScene(
-    job,
-    frozenDoc,
-    diagramId,
-    {},
-    routeReply.result.value,
-    { profile: 'bpwin-ru' },
-  );
-  if (!sceneReply.result.ok) return null;
-
-  return { routes: routeReply.result.value, scene: sceneReply.result.value };
-}
-
-/**
- * Browser WorkbenchExportPort implementation supporting .bpw.json, portable SVG, 2x isolated PNG, and Cyrillic PDF reports.
- */
-export class BrowserExportAdapter implements WorkbenchExportPort {
-  private readonly options: BrowserExportOptions;
-
-  constructor(options: BrowserExportOptions = {}) {
-    this.options = options;
-  }
-
-  async exportSnapshot(
-    request: ExportRequest,
-    frozenDoc: ProjectDocument,
-    job: Job,
-  ): Promise<JobReply<FileArtifact, ExportError>> {
-    const model = frozenDoc.models[0];
-    if (!model) {
-      return { job, result: err({ code: 'renderFailed' }) };
-    }
-
-    if (this.options.signal?.aborted) {
-      return { job, result: err({ code: 'cancelled' }) };
-    }
-
-    const baseSlug = sanitizeSlug(frozenDoc.meta.title);
-
+  private async renderSnapshot<J extends DiagramJob<'export'> | ModelJob<'export'>>(
+    request: ExportRequest, frozenDoc: ProjectDocument, job: J,
+  ): Promise<JobReply<FileArtifact, ExportError, J>> {
+    const model = frozenDoc.models.find(candidate => candidate.id === job.modelId)!;
+    const baseSlug = sanitizeSlug(frozenDoc.meta.title) || 'casemodel-project';
     if (request.format === 'json') {
-      const jsonText = JSON.stringify(frozenDoc, null, 2);
-      const bytes = new TextEncoder().encode(jsonText);
-      return {
-        job,
-        result: ok({
-          bytes,
-          filename: `${baseSlug}.bpw.json`,
-          mimeType: 'application/json',
-        }),
-      };
+      return { job, result: ok({
+        bytes: new TextEncoder().encode(`${JSON.stringify(frozenDoc, null, 2)}\n`),
+        filename: `${baseSlug}.bpw.json`,
+        mimeType: 'application/json',
+      }) };
     }
-
+    if (request.format === 'pdf') return this.exportPdfReport(frozenDoc, model.id, job, baseSlug);
+    const scene = await this.prepareScene(frozenDoc, job, request.scope.diagramId, this.isCurrent);
+    if (!scene.ok) return { job, result: err(exportGeometryError(scene.error)) };
+    if (!this.isCurrent()) return { job, result: err({ code: 'cancelled' }) };
+    const code = deriveDisplayCodes(model).diagramCodes.get(request.scope.diagramId) ?? 'diagram';
+    const filename = `${baseSlug}-${sanitizeSlug(code)}`;
+    const fonts = await this.fontCss(scene.value).catch(() => null);
+    if (!this.isCurrent()) return { job, result: err({ code: 'cancelled' }) };
+    if (fonts === null) return { job, result: err({ code: 'io' }) };
+    const svgText = sceneToPortableSvg(scene.value, fonts);
     if (request.format === 'svg') {
-      const built = buildRoutesAndSceneForDiagram(frozenDoc, request.scope.diagramId, job);
-      if (!built) {
-        return { job, result: err({ code: 'renderFailed' }) };
-      }
-      const codes = deriveDisplayCodes(model);
-      const code = codes.diagramCodes.get(request.scope.diagramId) ?? 'diagram';
-      const svgText = sceneToPortableSvg(built.scene);
-      return {
-        job,
-        result: ok({
-          bytes: new TextEncoder().encode(svgText),
-          filename: `${baseSlug}-${sanitizeSlug(code)}.svg`,
-          mimeType: 'image/svg+xml',
-        }),
-      };
+      return { job, result: ok({ bytes: new TextEncoder().encode(svgText), filename: `${filename}.svg`, mimeType: 'image/svg+xml' }) };
     }
 
-    if (request.format === 'png') {
-      if (typeof document === 'undefined') {
-        return { job, result: err({ code: 'renderFailed' }) };
-      }
-      const built = buildRoutesAndSceneForDiagram(frozenDoc, request.scope.diagramId, job);
-      if (!built) {
-        return { job, result: err({ code: 'renderFailed' }) };
-      }
-      const codes = deriveDisplayCodes(model);
-      const code = codes.diagramCodes.get(request.scope.diagramId) ?? 'diagram';
-      const { width, height } = built.scene.bounds;
-      const svgText = sceneToPortableSvg(built.scene);
-
-      // Isolated off-screen DOM surface with zero interactive editor chrome
-      const host = document.createElement('div');
-      host.setAttribute('data-export-surface', 'isolated');
-      host.style.position = 'fixed';
-      host.style.left = '-10000px';
-      host.style.top = '0';
-      host.style.width = `${width}px`;
-      host.style.height = `${height}px`;
-      host.style.backgroundColor = '#FFFFFF';
-      host.style.pointerEvents = 'none';
-      host.innerHTML = svgText;
-      document.body.appendChild(host);
-
-      try {
-        if (typeof document.fonts !== 'undefined') {
-          await document.fonts.ready;
-        }
-        if (this.options.signal?.aborted) {
-          return { job, result: err({ code: 'cancelled' }) };
-        }
-        const pngDataUrl = await toPng(host, {
-          pixelRatio: 2,
-          width,
-          height,
-          backgroundColor: '#FFFFFF',
-          cacheBust: false,
-        });
-        const bytes = base64DataUrlToBytes(pngDataUrl);
-        return {
-          job,
-          result: ok({
-            bytes,
-            filename: `${baseSlug}-${sanitizeSlug(code)}.png`,
-            mimeType: 'image/png',
-          }),
-        };
-      } catch {
-        return { job, result: err({ code: 'renderFailed' }) };
-      } finally {
-        host.remove();
-      }
-    }
-
-    if (request.format !== 'pdf') {
-      return { job, result: err({ code: 'invalidScope' }) };
-    }
-
-    // PDF multi-page landscape A4 report with embedded Cyrillic TrueType font
-    return this.exportPdfReport(frozenDoc, request.scope.modelId, job, baseSlug);
+    const png = await this.rasterize(svgText, scene.value);
+    return { job, result: ok({ bytes: base64DataUrlToBytes(png), filename: `${filename}.png`, mimeType: 'image/png' }) };
   }
 
-  private async exportPdfReport(
+  private async exportPdfReport<J extends DiagramJob<'export'> | ModelJob<'export'>>(
     frozenDoc: ProjectDocument,
     modelId: ProjectDocument['models'][number]['id'],
-    job: Job,
+    job: J,
     baseSlug: string,
-  ): Promise<JobReply<FileArtifact, ExportError>> {
+  ): Promise<JobReply<FileArtifact, ExportError, J>> {
     const model = frozenDoc.models.find((m) => m.id === modelId);
     if (!model) {
       return { job, result: err({ code: 'renderFailed' }) };
     }
 
     try {
-      const fontLoader = this.options.loadPdfFontBytes ?? defaultFetchFontBytes;
-      const fonts = await ensurePdfFontsLoaded(fontLoader);
-      if (this.options.signal?.aborted) {
+      const fontLoader = this.options.loadFontBytes ?? defaultFetchFontBytes;
+      const fonts = await ensurePdfFontsLoaded(fontLoader).catch(() => null);
+      if (!this.isCurrent()) {
         return { job, result: err({ code: 'cancelled' }) };
       }
 
-      const scenesByDiagram = new Map<DiagramId, DrawingScene>();
-      for (const d of model.diagrams) {
-        const built = buildRoutesAndSceneForDiagram(frozenDoc, d.id, job);
-        if (built) scenesByDiagram.set(d.id, built.scene);
-      }
+      if (!fonts) return { job, result: err({ code: 'io' }) };
 
-      const checkReply = checkWholeModel(job, frozenDoc);
-      const diagnostics = checkReply.result.ok ? checkReply.result.value.issues : [];
+      const checkJob = { ...job, diagramId: undefined, jobId: jobIdSchema.parse(this.ids.nextId('job')), task: 'check' as const };
+      const checkReply = (() => {
+        try { return checkWholeModel(checkJob, frozenDoc); }
+        catch { return null; }
+      })();
+      if (!checkReply || !matchesJob(checkJob, checkReply.job) || !checkReply.result.ok || checkReply.result.value.coverage !== 'wholeModel') {
+        return { job, result: err({ code: 'checkFailed' }) };
+      }
+      const diagnostics = checkReply.result.value.issues;
+      const scenesByDiagram = new Map<DiagramId, DrawingScene>();
+      for (const d of collectDepthFirstDiagrams(model)) {
+        const built = await this.prepareScene(frozenDoc, job, d.id, this.isCurrent);
+        if (!built.ok) return { job, result: err(exportGeometryError(built.error)) };
+        if (!this.isCurrent()) return { job, result: err({ code: 'cancelled' }) };
+        scenesByDiagram.set(d.id, built.value);
+      }
       const plan = buildPdfReportPlan(frozenDoc, modelId, scenesByDiagram, diagnostics);
-      if (!plan) {
+      if (!plan || plan.diagramPages.length !== model.diagrams.length) {
         return { job, result: err({ code: 'renderFailed' }) };
       }
 
@@ -559,7 +381,7 @@ export class BrowserExportAdapter implements WorkbenchExportPort {
       }
 
       await yieldTick();
-      if (this.options.signal?.aborted) return { job, result: err({ code: 'cancelled' }) };
+      if (!this.isCurrent()) return { job, result: err({ code: 'cancelled' }) };
 
       // Page 2: Hierarchical Node Tree
       doc.addPage('a4', 'landscape');
@@ -604,20 +426,35 @@ export class BrowserExportAdapter implements WorkbenchExportPort {
       }
 
       await yieldTick();
-      if (this.options.signal?.aborted) return { job, result: err({ code: 'cancelled' }) };
+      if (!this.isCurrent()) return { job, result: err({ code: 'cancelled' }) };
 
       // Diagram pages in depth-first order
       for (const page of plan.diagramPages) {
-        if (this.options.signal?.aborted) return { job, result: err({ code: 'cancelled' }) };
+        if (!this.isCurrent()) return { job, result: err({ code: 'cancelled' }) };
         doc.addPage('a4', 'landscape');
         reportProgress(`Отрисовка диаграммы ${page.code} (${page.notation})`);
-        drawSceneOnPdfPage(doc, page.scene, pageW, pageH);
+        const fontCss = await this.fontCss(page.scene).catch(() => null);
+        if (!this.isCurrent()) return { job, result: err({ code: 'cancelled' }) };
+        if (fontCss === null) return { job, result: err({ code: 'io' }) };
+        const png = await this.rasterize(sceneToPortableSvg(page.scene, fontCss), page.scene);
+        if (!this.isCurrent()) return { job, result: err({ code: 'cancelled' }) };
+        const { width, height } = page.scene.bounds;
+        const scale = Math.min((pageW - 36) / width, (pageH - 36) / height);
+        doc.addImage(png, 'PNG', (pageW - width * scale) / 2, (pageH - height * scale) / 2,
+          width * scale, height * scale, undefined, 'FAST');
+        if (scale < 0.55) {
+          doc.setFont('DejaVuSans', 'normal');
+          doc.setFontSize(8);
+          doc.setTextColor(180, 83, 9);
+          doc.text(`Масштаб уменьшен (${Math.round(scale * 100)}%) — для высокой читаемости экспортируйте диаграмму в SVG.`, 18, pageH - 7);
+          doc.setTextColor(0, 0, 0);
+        }
         await yieldTick();
       }
 
       // Deduplicated Arrow & Actor Dictionary
       if (plan.dictionaryRows.length > 0) {
-        if (this.options.signal?.aborted) return { job, result: err({ code: 'cancelled' }) };
+        if (!this.isCurrent()) return { job, result: err({ code: 'cancelled' }) };
         doc.addPage('a4', 'landscape');
         reportProgress('Формирование словаря стрелок и объектов');
         renderReportPageTitle(
@@ -690,7 +527,7 @@ export class BrowserExportAdapter implements WorkbenchExportPort {
 
       // Diagnostics Appendix (only when diagnostics exist)
       if (plan.diagnostics.length > 0) {
-        if (this.options.signal?.aborted) return { job, result: err({ code: 'cancelled' }) };
+        if (!this.isCurrent()) return { job, result: err({ code: 'cancelled' }) };
         doc.addPage('a4', 'landscape');
         reportProgress('Формирование приложения диагностики');
         renderReportPageTitle(
@@ -716,10 +553,7 @@ export class BrowserExportAdapter implements WorkbenchExportPort {
         drawDiagHeader();
 
         for (const d of plan.diagnostics) {
-          const formatted = this.options.formatDiagnostic
-            ? this.options.formatDiagnostic(d)
-            : defaultFormatDiagnostic(d);
-          const msgLines = doc.splitTextToSize(formatted, pageW - 365) as string[];
+          const msgLines = doc.splitTextToSize((this.options.formatDiagnostic ?? formatDiagnosticSummaryRu)(d), pageW - 365) as string[];
           const rowH = Math.max(1, msgLines.length) * 13 + 8;
           if (y + rowH > pageH - 36) {
             doc.addPage('a4', 'landscape');

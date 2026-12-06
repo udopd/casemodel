@@ -1,150 +1,92 @@
-import type { AsyncComputePort, CheckModelError, WholeModelCheckValue } from '@/core/ports';
-import type {
-  BoundaryId,
-  By,
-  Diagram,
-  EndId,
-  GeometryError,
-  Job,
-  JobReply,
-  NodeId,
-  Point,
-  ProjectDocument,
-  Rect,
-  RelationId,
-  RoutePaths,
-  VertexId,
-} from '@/core/schema';
-import {
-  executeLayoutWorkerRequest,
-  type LayoutWorkerRequest,
-  type LayoutWorkerResponse,
-} from './layout.worker';
+import type { CheckModel } from '@/core/ports/check';
+import type { PlacementPort, PlacementReply, PlacementRequest, RoutingPort, RoutingReply, RoutingRequest } from '@/core/ports/geometry';
+import { matchesJob } from '@/core/ports/jobs';
+import { err } from '@/core/schema';
+import { executeLayoutWorkerRequest, isCheckRequest, isPlacementRequest, type LayoutWorkerRequest, type LayoutWorkerResponse } from './layout.worker';
 
-interface PendingWorkerEntry {
-  readonly request: LayoutWorkerRequest;
-  readonly resolve: (res: LayoutWorkerResponse) => void;
+type Pending = { request: LayoutWorkerRequest; resolve: (reply: LayoutWorkerResponse) => void };
+
+function failed(request: LayoutWorkerRequest, cancelled: boolean): LayoutWorkerResponse {
+  if (isCheckRequest(request)) return { job: request.job, result: { ok: false, error: cancelled ? 'cancelled' : 'failed' } };
+  const { diagramId } = request.job;
+  return isPlacementRequest(request)
+    ? { job: request.job, result: err({ code: cancelled ? 'cancelled' : 'noSpace', subjects: [diagramId] }) }
+    : { job: request.job, result: err({ code: cancelled ? 'cancelled' : 'unroutable', subjects: [diagramId] }) };
 }
 
-/**
- * Browser Web Worker client implementing AsyncComputePort with automatic same-thread fallback.
- */
-export class LayoutWorkerClient implements AsyncComputePort {
+export class LayoutWorkerClient implements PlacementPort, RoutingPort {
   private worker: Worker | null = null;
   private workerDisabled = false;
-  private pending = new Map<string, PendingWorkerEntry>();
-
-  private fallbackPending(): void {
-    const entries = [...this.pending.values()];
-    this.pending.clear();
-    for (const entry of entries) {
-      void executeLayoutWorkerRequest(entry.request).then(entry.resolve);
-    }
-  }
+  private pending = new Map<string, Pending>();
 
   private getWorker(): Worker | null {
-    if (this.workerDisabled || typeof Worker === 'undefined') {
+    if (this.workerDisabled || typeof Worker === 'undefined') return null;
+    if (this.worker) return this.worker;
+    try {
+      const worker = new Worker(new URL('./layout.worker.ts', import.meta.url));
+      worker.onmessage = (event: MessageEvent<LayoutWorkerResponse>) => {
+        if (worker !== this.worker) return;
+        const reply = event.data;
+        const pending = reply?.job && this.pending.get(reply.job.jobId);
+        if (!pending || !matchesJob(pending.request.job, reply.job)) return;
+        this.pending.delete(reply.job.jobId);
+        pending.resolve(reply);
+      };
+      worker.onerror = () => this.finishPending(worker, false);
+      worker.onmessageerror = () => this.finishPending(worker, false);
+      this.worker = worker;
+      return worker;
+    } catch {
       return null;
     }
-    if (!this.worker) {
-      try {
-        this.worker = new Worker(new URL('./layout.worker.ts', import.meta.url));
-        this.worker.onmessage = (event: MessageEvent<LayoutWorkerResponse>) => {
-          const res = event.data;
-          const jobId = res.reply.job.jobId;
-          const entry = this.pending.get(jobId);
-          if (entry) {
-            this.pending.delete(jobId);
-            entry.resolve(res);
-          }
-        };
-        this.worker.onerror = () => {
-          this.workerDisabled = true;
-          this.worker?.terminate();
-          this.worker = null;
-          this.fallbackPending();
-        };
-        this.worker.onmessageerror = () => {
-          this.workerDisabled = true;
-          this.worker?.terminate();
-          this.worker = null;
-          this.fallbackPending();
-        };
-      } catch {
-        this.workerDisabled = true;
-        this.worker = null;
-      }
-    }
-    return this.worker;
   }
 
-  async run(request: LayoutWorkerRequest): Promise<LayoutWorkerResponse> {
+  private async run(request: LayoutWorkerRequest): Promise<LayoutWorkerResponse> {
     const worker = this.getWorker();
-    if (!worker) {
-      return executeLayoutWorkerRequest(request);
-    }
-
-    return new Promise<LayoutWorkerResponse>((resolve) => {
-      const jobId = request.job.jobId;
-      this.pending.set(jobId, { request, resolve });
+    if (!worker) return executeLayoutWorkerRequest(request).catch(() => failed(request, false));
+    if (this.pending.has(request.job.jobId)) return failed(request, true);
+    return new Promise(resolve => {
+      this.pending.set(request.job.jobId, { request, resolve });
       try {
         worker.postMessage(request);
       } catch {
-        this.pending.delete(jobId);
-        this.workerDisabled = true;
-        this.worker?.terminate();
-        this.worker = null;
-        void executeLayoutWorkerRequest(request).then(resolve);
+        this.finishPending(worker, false);
       }
     });
   }
 
-  async checkModel(
-    job: Job,
-    frozenDoc: ProjectDocument,
-  ): Promise<JobReply<WholeModelCheckValue, CheckModelError>> {
-    const res = await this.run({
-      type: 'checkModel',
-      job,
-      frozenDoc,
-    });
-    if (res.type === 'checkModel_reply') {
-      return res.reply;
-    }
-    return { job, result: { ok: false, error: 'failed' } };
+  async checkModel(...[job, frozenDoc]: Parameters<CheckModel>): Promise<ReturnType<CheckModel>> {
+    const reply = await this.run({ job, frozenDoc });
+    return reply.job.task === 'check' ? reply as ReturnType<CheckModel> : { job, result: err('cancelled') };
   }
 
-  async routeDiagram(
-    job: Job,
-    diagram: Diagram,
-    fixedBounds: By<NodeId, Rect>,
-    anchors: By<BoundaryId | VertexId, Point>,
-    manualWaypoints: By<RelationId, readonly Point[]>,
-    pageBounds?: Rect,
-    showFrame?: boolean,
-    endOffsets?: By<EndId, number>,
-  ): Promise<JobReply<RoutePaths, GeometryError>> {
-    const res = await this.run({
-      type: 'route',
-      job,
-      diagram,
-      fixedBounds,
-      anchors,
-      manualWaypoints,
-      ...(pageBounds ? { pageBounds } : {}),
-      ...(showFrame !== undefined ? { showFrame } : {}),
-      ...(endOffsets ? { endOffsets } : {}),
-    });
-    if (res.type === 'route_reply') {
-      return res.reply;
+  async place(request: PlacementRequest): Promise<PlacementReply> {
+    const reply = await this.run(request);
+    return reply.job.task === 'place'
+      ? reply as PlacementReply : { job: request.job, result: err({ code: 'cancelled', subjects: [request.job.diagramId] }) };
+  }
+
+  async route(request: RoutingRequest): Promise<RoutingReply> {
+    const reply = await this.run(request);
+    return reply.job.task === 'route'
+      ? reply as RoutingReply : { job: request.job, result: err({ code: 'cancelled', subjects: [request.job.diagramId] }) };
+  }
+
+  private finishPending(worker: Worker, cancelled: boolean): void {
+    if (worker !== this.worker) return;
+    this.workerDisabled = true;
+    worker.terminate();
+    this.worker = null;
+    const pending = this.pending;
+    this.pending = new Map();
+    for (const { request, resolve } of pending.values()) {
+      if (cancelled) resolve(failed(request, true));
+      else void executeLayoutWorkerRequest(request).then(resolve, () => resolve(failed(request, false)));
     }
-    return { job, result: { ok: false, error: { code: 'cancelled', subjects: [] } } };
   }
 
   dispose(): void {
     this.workerDisabled = true;
-    this.worker?.terminate();
-    this.worker = null;
-    this.fallbackPending();
+    if (this.worker) this.finishPending(this.worker, true);
   }
 }

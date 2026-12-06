@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 async function fileAction(page: Page, action: string) {
   await page.getByTestId('file-actions-button').click();
@@ -157,6 +158,32 @@ test.describe('CASEMODEL static shell, BPwin workbench, and exports E2E', () => 
     await fileAction(page, 'export-png-button');
     const pngFile = await pngDownload;
     expect(pngFile.suggestedFilename()).toMatch(/\.png$/);
+    const pngPath = await pngFile.path();
+    const svgPath = await svgFile.path();
+    if (!pngPath || !svgPath) throw new Error('Missing diagram download');
+    const raster = await page.evaluate(async ({ png, svg }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas unavailable');
+      ctx.drawImage(image, 0, 0);
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      let darkPixels = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i]! < 120 && data[i + 1]! < 120 && data[i + 2]! < 120 && data[i + 3]! > 0) darkPixels++;
+      }
+      const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
+      return { darkPixels, width: canvas.width, height: canvas.height,
+        expectedWidth: Math.ceil(Number(root.getAttribute('width'))) * 2,
+        expectedHeight: Math.ceil(Number(root.getAttribute('height'))) * 2 };
+    }, { png: (await readFile(pngPath)).toString('base64'), svg: await readFile(svgPath, 'utf8') });
+    expect(raster.width).toBe(raster.expectedWidth);
+    expect(raster.height).toBe(raster.expectedHeight);
+    expect(raster.darkPixels).toBeGreaterThan(100);
 
     const pdfDownload = page.waitForEvent('download');
     await fileAction(page, 'export-pdf-button');
