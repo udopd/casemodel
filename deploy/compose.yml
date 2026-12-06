@@ -11,7 +11,4 @@ services:
     restart: unless-stopped
     read_only: true
     tmpfs:
-      - /var/cache/nginx
-      - /var/run
-      - /var/log/nginx
       - /tmp
