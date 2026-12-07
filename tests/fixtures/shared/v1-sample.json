@@ -1,0 +1,122 @@
+{
+  "format": "casemodel.bpw",
+  "schemaVersion": 1,
+  "appVersion": "1.0.0-bpwin",
+  "id": "proj_sample_1",
+  "revision": 2,
+  "meta": {
+    "title": "Sample IDEF0 Model",
+    "createdAt": "2026-12-07T10:00:00.000Z",
+    "updatedAt": "2026-12-07T10:05:00.000Z"
+  },
+  "models": [
+    {
+      "kind": "process",
+      "id": "mdl_1",
+      "title": "Sample Process",
+      "purpose": "Test fixture",
+      "viewpoint": "Analyst",
+      "author": "Tester",
+      "root": "diag_root",
+      "dictionary": [
+        { "id": "con_in", "kind": "flow", "name": "Raw Material", "definition": "", "parts": [] },
+        { "id": "con_bad", "kind": "flow", "name": "Wrong Side Arrow", "definition": "", "parts": [] }
+      ],
+      "diagrams": [
+        {
+          "id": "diag_root",
+          "notation": "IDEF0",
+          "title": "Context A-0",
+          "nodes": [
+            { "id": "node_a0", "kind": "activity", "name": "Manufacture Item" }
+          ],
+          "boundaries": [
+            { "id": "bnd_root_i", "side": "left", "order": 0, "concept": "con_in", "origin": "authored" }
+          ],
+          "networks": [
+            { "id": "net_root_1", "vertices": [] }
+          ],
+          "relations": [
+            {
+              "id": "rel_root_1",
+              "kind": "segment",
+              "network": "net_root_1",
+              "concept": "con_in",
+              "from": { "id": "end_root_from", "at": { "boundary": "bnd_root_i" }, "order": 0 },
+              "to": { "id": "end_root_to", "at": { "node": "node_a0", "side": "left" }, "order": 0 }
+            }
+          ]
+        },
+        {
+          "id": "diag_a0",
+          "notation": "IDEF0",
+          "title": "Decomposition A0",
+          "nodes": [
+            { "id": "node_a1", "kind": "activity", "name": "Step 1" },
+            { "id": "node_a2", "kind": "activity", "name": "Step 2" },
+            { "id": "node_a3", "kind": "activity", "name": "Step 3" }
+          ],
+          "boundaries": [
+            { "id": "bnd_a0_i", "side": "left", "order": 0, "concept": "con_in", "origin": "generated" }
+          ],
+          "networks": [
+            { "id": "net_a0_1", "vertices": [] },
+            { "id": "net_a0_2", "vertices": [] }
+          ],
+          "relations": [
+            {
+              "id": "rel_a0_1",
+              "kind": "segment",
+              "network": "net_a0_1",
+              "concept": "con_in",
+              "from": { "id": "end_a0_1f", "at": { "boundary": "bnd_a0_i" }, "order": 0 },
+              "to": { "id": "end_a0_1t", "at": { "node": "node_a1", "side": "left" }, "order": 0 }
+            },
+            {
+              "id": "rel_a0_invalid",
+              "kind": "segment",
+              "network": "net_a0_2",
+              "concept": "con_bad",
+              "from": { "id": "end_a0_bad_f", "at": { "node": "node_a1", "side": "left" }, "order": 1 },
+              "to": { "id": "end_a0_bad_t", "at": { "node": "node_a2", "side": "right" }, "order": 0 }
+            }
+          ]
+        }
+      ],
+      "decompositions": [
+        {
+          "id": "dec_1",
+          "parentNode": "node_a0",
+          "child": "diag_a0",
+          "policy": "icom",
+          "bindings": [
+            {
+              "id": "bndg_1",
+              "role": "I",
+              "order": 0,
+              "state": "bound",
+              "parent": "end_root_to",
+              "targets": [{ "boundary": "bnd_a0_i" }]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "presentation": {
+    "nodes": {
+      "node_a0": { "bounds": { "x": 520, "y": 360, "width": 220, "height": 132 }, "pinned": false },
+      "node_a1": { "bounds": { "x": 200, "y": 200, "width": 168, "height": 96 }, "pinned": true },
+      "node_a2": { "bounds": { "x": 520, "y": 370, "width": 168, "height": 96 }, "pinned": false },
+      "node_a3": { "bounds": { "x": 840, "y": 540, "width": 168, "height": 96 }, "pinned": false }
+    },
+    "anchors": {
+      "bnd_root_i": { "x": 28, "y": 426 },
+      "bnd_a0_i": { "x": 28, "y": 248 }
+    },
+    "endOffsets": {},
+    "relations": {},
+    "styles": {},
+    "pages": {}
+  }
+}

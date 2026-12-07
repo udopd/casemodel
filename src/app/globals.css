@@ -1,0 +1,192 @@
+@import "tailwindcss";
+
+/* Inter (Cyrillic & Latin) */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("/fonts/inter-cyrillic-400-normal.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("/fonts/inter-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("/fonts/inter-cyrillic-600-normal.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("/fonts/inter-latin-600-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("/fonts/ibm-plex-mono-cyrillic-400-normal.woff2") format("woff2");
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF, U+FFFD;
+}
+
+:root {
+  --bpwin-face: #d4d0c8;
+  --bpwin-face-light: #ece9d8;
+  --bpwin-highlight: #ffffff;
+  --bpwin-shadow: #808080;
+  --bpwin-dark-shadow: #404040;
+  --bpwin-active-title-1: #0a246a;
+  --bpwin-active-title-2: #a6caf0;
+  --bpwin-inactive-title-1: #7a96df;
+  --bpwin-inactive-title-2: #d8e4f8;
+  --bpwin-selection: #0a246a;
+  --bpwin-mdi-bg: #808080;
+  --bpwin-canvas: #ffffff;
+  --bpwin-border: #aca899;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: "Inter", "Tahoma", "Segoe UI", sans-serif;
+  font-size: 13px;
+  color: #111827;
+  background-color: var(--bpwin-face);
+  -webkit-font-smoothing: antialiased;
+}
+
+.bpwin-mono {
+  font-family: "IBM Plex Mono", monospace;
+}
+
+/* Authentic Classic Windows 2000/XP Bevels */
+.bpwin-raised {
+  background-color: var(--bpwin-face);
+  border-top: 1px solid var(--bpwin-highlight);
+  border-left: 1px solid var(--bpwin-highlight);
+  border-right: 1px solid var(--bpwin-dark-shadow);
+  border-bottom: 1px solid var(--bpwin-dark-shadow);
+  box-shadow: inset -1px -1px 0 var(--bpwin-shadow);
+}
+
+.bpwin-sunken {
+  background-color: #ffffff;
+  border-top: 1px solid var(--bpwin-shadow);
+  border-left: 1px solid var(--bpwin-shadow);
+  border-right: 1px solid var(--bpwin-highlight);
+  border-bottom: 1px solid var(--bpwin-highlight);
+  box-shadow: inset 1px 1px 0 var(--bpwin-dark-shadow);
+}
+
+.bpwin-btn {
+  background-color: var(--bpwin-face);
+  border-top: 1px solid var(--bpwin-highlight);
+  border-left: 1px solid var(--bpwin-highlight);
+  border-right: 1px solid var(--bpwin-dark-shadow);
+  border-bottom: 1px solid var(--bpwin-dark-shadow);
+  box-shadow: inset -1px -1px 0 var(--bpwin-shadow);
+  color: #111827;
+  cursor: pointer;
+  user-select: none;
+}
+
+.bpwin-btn:hover:not(:disabled) {
+  background-color: #dedad2;
+}
+
+.bpwin-btn:active:not(:disabled),
+.bpwin-btn[data-active="true"] {
+  border-top: 1px solid var(--bpwin-dark-shadow);
+  border-left: 1px solid var(--bpwin-dark-shadow);
+  border-right: 1px solid var(--bpwin-highlight);
+  border-bottom: 1px solid var(--bpwin-highlight);
+  box-shadow: inset 1px 1px 0 var(--bpwin-shadow);
+  background-color: #c8c4bc;
+}
+
+.bpwin-btn:disabled {
+  color: #808080;
+  cursor: not-allowed;
+}
+
+.bpwin-tool-btn {
+  background-color: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  user-select: none;
+}
+
+.bpwin-tool-btn:hover:not(:disabled) {
+  border-top-color: var(--bpwin-highlight);
+  border-left-color: var(--bpwin-highlight);
+  border-right-color: var(--bpwin-shadow);
+  border-bottom-color: var(--bpwin-shadow);
+}
+
+.bpwin-tool-btn[data-active="true"] {
+  background-color: #e6e2da;
+  border-top-color: var(--bpwin-shadow);
+  border-left-color: var(--bpwin-shadow);
+  border-right-color: var(--bpwin-highlight);
+  border-bottom-color: var(--bpwin-highlight);
+}
+
+.bpwin-titlebar-active {
+  background: linear-gradient(90deg, var(--bpwin-active-title-1) 0%, var(--bpwin-active-title-2) 100%);
+  color: #ffffff;
+}
+
+.bpwin-titlebar-inactive {
+  background: linear-gradient(90deg, var(--bpwin-inactive-title-1) 0%, var(--bpwin-inactive-title-2) 100%);
+  color: #e2e8f0;
+}
+
+.bpwin-tab {
+  background-color: #c8c4bc;
+  border-top: 1px solid var(--bpwin-highlight);
+  border-left: 1px solid var(--bpwin-highlight);
+  border-right: 1px solid var(--bpwin-dark-shadow);
+  border-bottom: 1px solid var(--bpwin-dark-shadow);
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.bpwin-tab[data-active="true"] {
+  background-color: var(--bpwin-face);
+  border-bottom: 1px solid var(--bpwin-face);
+  font-weight: 600;
+  position: relative;
+  top: 1px;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #0a246a;
+  outline-offset: 1px;
+}

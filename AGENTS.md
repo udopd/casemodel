@@ -70,3 +70,13 @@ Use production static output for E2E. Report failures and unavailable checks hon
 Use `username__branch__commit-name__DDMM`, not Conventional Commits. Example: `udopd__main__architecture-init__2711`. Detailed naming and staging rules are in the indexed `git-conventions` skill.
 
 After completing work, summarize changes and propose a commit message. Create a commit only after the user explicitly approves it; a request to edit files is not approval to commit. Leave changes uncommitted until then. Do not push without authorization.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
