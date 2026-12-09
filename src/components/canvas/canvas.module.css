@@ -1,0 +1,170 @@
+.sheet {
+  --canvas-scrollbar-size: 15px;
+  --canvas-paper: #fbf8ee;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--canvas-paper);
+  color: #000;
+  font-family: Arial, sans-serif;
+}
+
+.scrollbar {
+  position: absolute;
+  z-index: 26;
+  overscroll-behavior: contain;
+  background: #eeece4;
+  scrollbar-color: #9c9b95 #eeece4;
+}
+
+.scrollbar:focus-visible {
+  outline: 1px dotted #222;
+  outline-offset: -2px;
+}
+
+.horizontal {
+  bottom: 0;
+  left: 0;
+  right: var(--canvas-scrollbar-size);
+  height: var(--canvas-scrollbar-size);
+  overflow: scroll hidden;
+}
+
+.vertical {
+  top: 0;
+  right: 0;
+  bottom: var(--canvas-scrollbar-size);
+  width: var(--canvas-scrollbar-size);
+  overflow: hidden scroll;
+}
+
+.corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--canvas-scrollbar-size);
+  height: var(--canvas-scrollbar-size);
+  background: #eeece4;
+}
+
+.sheet .handle {
+  width: 5px;
+  height: 5px;
+  border: 1px solid white;
+  border-radius: 0;
+  background: #101010;
+  opacity: 0;
+}
+
+.sheet :global(.react-flow__node.selected) .handle {
+  opacity: 1;
+}
+
+.sheet :global(.react-flow__edgelabel-renderer) {
+  z-index: 1005;
+}
+
+.activity {
+  --activity-inset: 7px;
+  isolation: isolate;
+}
+
+.activity::after {
+  position: absolute;
+  z-index: -2;
+  inset: 100% calc(-1 * var(--activity-inset)) calc(-1 * var(--activity-inset))
+    var(--activity-inset);
+  background: repeating-conic-gradient(#111 0% 25%, transparent 0% 50%) 0 0 / 2px 2px;
+  content: '';
+  pointer-events: none;
+}
+
+.activity::before {
+  position: absolute;
+  z-index: -2;
+  inset: var(--activity-inset) calc(-1 * var(--activity-inset)) 0 100%;
+  background: repeating-conic-gradient(#111 0% 25%, transparent 0% 50%) 0 0 / 2px 2px;
+  content: '';
+  pointer-events: none;
+}
+
+.selection {
+  position: absolute;
+  z-index: -1;
+  inset: var(--activity-inset);
+  border-radius: inherit;
+  background: #020408;
+  pointer-events: none;
+}
+
+.sheet :global(.react-flow__resize-control.handle) {
+  width: 5px;
+  height: 5px;
+  border: 1px solid #fff;
+  border-radius: 0;
+  background: #0e0e0e;
+}
+
+.sheet :global(.react-flow__resize-control.line) {
+  border-color: transparent;
+}
+
+.arrowLabel {
+  width: max-content;
+  max-width: 260px;
+  padding: 1px 2px;
+  font: 11px/1.2 Arial, sans-serif;
+  text-align: center;
+  color: #000;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: none;
+  cursor: move;
+}
+
+.arrowLabel[data-selected='true'] {
+  color: white;
+  background: black;
+}
+
+.arrowLabel[data-invalid='true']:not([data-selected='true']) {
+  color: #9c1717;
+}
+
+.contextMenu {
+  position: fixed;
+  inset: auto;
+  z-index: 45;
+  width: max-content;
+  min-width: min(174px, 100vw);
+  max-width: 100vw;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 2px;
+  overflow: auto;
+  border: 1px solid #808080;
+  color: #000;
+  background: #f0f0f0;
+  font: 12px/1.35 Tahoma, 'Segoe UI', sans-serif;
+}
+
+.contextMenu button {
+  display: grid;
+  grid-template-columns: 19px minmax(0, 1fr);
+  width: 100%;
+  padding: 2px 16px 2px 2px;
+  text-align: left;
+}
+
+.contextMenu button:focus {
+  outline: 0;
+  color: HighlightText;
+  background: Highlight;
+}
+
+.contextMenu hr {
+  margin: 3px 1px;
+  border: 0;
+  border-bottom: 1px solid #a0a0a0;
+}

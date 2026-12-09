@@ -1,6 +1,7 @@
 import type { Point, Rect, Side } from '../schema/common/primitives';
 import type { FrameTemplate, KitFields, PagePresentation } from '../schema/presentation';
 import type { DiagramId } from '../schema/common/ids';
+import type { RootNotation } from '../schema/process/diagram';
 
 export const KIT_PAGE_WIDTH = 1280;
 export const KIT_PAGE_HEIGHT = 880;
@@ -68,6 +69,27 @@ export function createDefaultPagePresentation(
     frameTemplate,
     frame: createDefaultKitFields(title, nodeCode, author, date, project),
   };
+}
+
+export function createRootPagePresentation(
+  notation: RootNotation,
+  title: string,
+  author: string,
+  date: string,
+  project: string,
+  frameTemplate: FrameTemplate = 'kit-ru',
+): PagePresentation {
+  const page = createDefaultPagePresentation(
+    title,
+    notation === 'IDEF3' ? '1' : 'A-0',
+    author,
+    date,
+    project,
+    true,
+    frameTemplate,
+  );
+  if (notation !== 'IDEF0' && page.frame) page.frame.number = '';
+  return page;
 }
 
 export function defaultBoundaryAnchor(side: Side, index: number, total: number): Point {

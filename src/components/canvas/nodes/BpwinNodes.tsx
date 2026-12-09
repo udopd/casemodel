@@ -5,6 +5,8 @@ import { Handle, NodeResizer, Position, type Node, type NodeProps } from '@xyflo
 import type { DiagramId, NodeId } from '../../../core/schema/common/ids';
 import type { JunctionOp } from '../../../core/schema/process/diagram';
 import { useWorkbenchRuntime } from '../../bpwin/WorkbenchContext';
+import { useCanvasInteraction } from '../CanvasInteractionContext';
+import styles from '../canvas.module.css';
 
 export interface BpwinNodeData extends Record<string, unknown> {
   diagramId?: DiagramId;
@@ -25,6 +27,7 @@ export interface BpwinNodeData extends Record<string, unknown> {
     | 'nodeTreeItem';
   label: string;
   code: string;
+  localNumber?: string;
   subLabel?: string;
   decomposed?: boolean;
   duplicate?: boolean;
@@ -52,8 +55,46 @@ export interface BpwinNodeData extends Record<string, unknown> {
 
 export type BpwinFlowNode = Node<BpwinNodeData, 'bpwinNode'>;
 
-const HANDLE_CLS =
-  '!w-2.5 !h-2.5 !bg-blue-700 !border !border-white !opacity-75 hover:!opacity-100';
+const HANDLE_CLS = styles.handle;
+
+function BpwinNodeResizer({
+  isVisible,
+  nodeId,
+  minWidth,
+  minHeight,
+}: {
+  isVisible: boolean;
+  nodeId?: NodeId;
+  minWidth: number;
+  minHeight: number;
+}) {
+  const interaction = useCanvasInteraction();
+  return (
+    <NodeResizer
+      isVisible={isVisible}
+      minWidth={minWidth}
+      minHeight={minHeight}
+      onResize={(_ev, params) => {
+        if (!nodeId || !interaction) return;
+        interaction.onNodeResize(nodeId, {
+          x: Math.round(params.x),
+          y: Math.round(params.y),
+          width: Math.round(params.width),
+          height: Math.round(params.height),
+        });
+      }}
+      onResizeEnd={(_ev, params) => {
+        if (!nodeId || !interaction) return;
+        interaction.onNodeResizeEnd(nodeId, {
+          x: Math.round(params.x),
+          y: Math.round(params.y),
+          width: Math.round(params.width),
+          height: Math.round(params.height),
+        });
+      }}
+    />
+  );
+}
 
 function FourSideHandles({ disabled = false }: { disabled?: boolean }) {
   if (disabled) return null;
@@ -105,6 +146,7 @@ function InlineLabelEditor({
       onBlur={commit}
       onKeyDown={(e) => {
         e.stopPropagation();
+        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
           commit();
@@ -112,7 +154,7 @@ function InlineLabelEditor({
           store.getState().setInlineEditingNodeId(null);
         }
       }}
-      className="w-full h-full resize-none bg-amber-50 border border-blue-700 text-center text-xs p-1 focus:outline-none"
+      className="nodrag nopan h-full w-full resize-none border border-black bg-white p-1 text-center text-xs text-black focus:outline-none"
     />
   );
 }
@@ -125,11 +167,9 @@ export const BpwinNodeView = memo(function BpwinNodeView({
     ? '#DC2626'
     : data.hasWarning
       ? '#D97706'
-      : selected
-        ? '#0A246A'
-        : data.stroke ?? '#111827';
-  const fillCol = data.fill ?? '#FFFFFF';
-  const lw = data.lineWidth ?? 1.5;
+      : data.stroke ?? '#000000';
+  const fillCol = data.fill ?? 'var(--canvas-paper)';
+  const lw = data.lineWidth ?? 1;
   const textStyle = {
     fontSize: `${data.textSize ?? 12}px`,
     fontWeight: data.fontWeight ?? 'normal',
@@ -173,11 +213,11 @@ export const BpwinNodeView = memo(function BpwinNodeView({
             : Position.Top;
     return (
       <div
-        className="relative flex items-center justify-center rounded-sm border border-slate-700 bg-amber-100 text-[10px] bpwin-mono select-none px-1"
+        className="relative flex select-none items-center justify-center whitespace-nowrap px-1 text-[10px]"
         style={{ minWidth: 22, height: 18 }}
         title={data.label}
       >
-        {data.tunnelAbove ? `( ${data.showIcomCode ? data.code : ''} )` : data.showIcomCode ? data.code : '•'}
+        {data.tunnelAbove ? `( ${data.showIcomCode ? data.code : ''} )` : data.showIcomCode ? data.code : ''}
         <Handle id={data.boundarySide ?? 'left'} type="source" position={pos} className={HANDLE_CLS} />
       </div>
     );
@@ -215,18 +255,19 @@ export const BpwinNodeView = memo(function BpwinNodeView({
     const isYourdon = data.dfdStyle === 'yourdon';
     return (
       <div
-        className="relative w-full h-full flex flex-col overflow-hidden select-none"
+        className={`relative flex h-full w-full flex-col select-none ${isYourdon ? '' : styles.activity}`}
         style={{
           backgroundColor: fillCol,
           border: `${lw}px solid ${borderCol}`,
           borderRadius: isYourdon ? '9999px' : '14px',
+          color: selected ? 'var(--canvas-paper)' : 'black',
         }}
       >
-        <NodeResizer isVisible={selected} minWidth={100} minHeight={64} />
+        {selected && <div className={styles.selection} aria-hidden="true" />}
+        <BpwinNodeResizer isVisible={selected} nodeId={data.nodeId} minWidth={100} minHeight={64} />
         {!isYourdon && (
           <div
-            className="px-2 py-0.5 text-[10px] bpwin-mono border-b flex items-center justify-between"
-            style={{ borderColor: borderCol, backgroundColor: '#F8FAFC' }}
+            className="flex items-center justify-between px-2 py-0.5 text-[10px]"
           >
             <span>{data.code}</span>
             {data.decomposed && <span title="Decomposed">▼</span>}
@@ -248,7 +289,7 @@ export const BpwinNodeView = memo(function BpwinNodeView({
   if (data.entityKind === 'external') {
     return (
       <div className="relative w-full h-full select-none">
-        <NodeResizer isVisible={selected} minWidth={100} minHeight={56} />
+        <BpwinNodeResizer isVisible={selected} nodeId={data.nodeId} minWidth={100} minHeight={56} />
         <div
           className="absolute inset-0 translate-x-[5px] translate-y-[5px]"
           style={{ backgroundColor: '#CBD5E1', border: `1px solid ${borderCol}` }}
@@ -283,7 +324,7 @@ export const BpwinNodeView = memo(function BpwinNodeView({
             ...textStyle,
           }}
         >
-          <NodeResizer isVisible={selected} minWidth={120} minHeight={48} />
+          <BpwinNodeResizer isVisible={selected} nodeId={data.nodeId} minWidth={120} minHeight={48} />
           <span>{data.label}</span>
           <FourSideHandles />
         </div>
@@ -300,7 +341,7 @@ export const BpwinNodeView = memo(function BpwinNodeView({
           borderRight: 'none',
         }}
       >
-        <NodeResizer isVisible={selected} minWidth={120} minHeight={48} />
+        <BpwinNodeResizer isVisible={selected} nodeId={data.nodeId} minWidth={120} minHeight={48} />
         <div
           className="w-9 flex items-center justify-center text-[11px] bpwin-mono shrink-0"
           style={{ borderRight: `${lw}px solid ${borderCol}` }}
@@ -323,10 +364,11 @@ export const BpwinNodeView = memo(function BpwinNodeView({
   if (data.entityKind === 'uow') {
     return (
       <div
-        className="relative w-full h-full flex flex-col overflow-hidden select-none rounded-[5px]"
-        style={{ backgroundColor: fillCol, border: `${lw}px solid ${borderCol}` }}
+        className={`relative flex h-full w-full select-none flex-col ${styles.activity}`}
+        style={{ backgroundColor: fillCol, border: `${lw}px solid ${borderCol}`, color: selected ? 'var(--canvas-paper)' : 'black' }}
       >
-        <NodeResizer isVisible={selected} minWidth={120} minHeight={64} />
+        {selected && <div className={styles.selection} aria-hidden="true" />}
+        <BpwinNodeResizer isVisible={selected} nodeId={data.nodeId} minWidth={120} minHeight={64} />
         <div className="flex-1 flex items-center justify-center text-center px-2 leading-snug" style={textStyle}>
           {renderLabelOrEditor()}
         </div>
@@ -357,7 +399,7 @@ export const BpwinNodeView = memo(function BpwinNodeView({
           border: `${lw}px solid ${borderCol}`,
         }}
       >
-        <NodeResizer isVisible={selected} minWidth={110} minHeight={52} />
+        <BpwinNodeResizer isVisible={selected} nodeId={data.nodeId} minWidth={110} minHeight={52} />
         <div className="w-2 h-full shrink-0" style={{ borderRight: `1.5px solid ${borderCol}` }} />
         <div className="flex-1 flex flex-col items-center justify-center text-center px-2 leading-snug" style={textStyle}>
           <span className="text-[9px] bpwin-mono text-slate-500 uppercase">{typeTag}</span>
@@ -379,7 +421,7 @@ export const BpwinNodeView = memo(function BpwinNodeView({
           ...textStyle,
         }}
       >
-        <NodeResizer isVisible={selected} minWidth={120} minHeight={54} />
+        <BpwinNodeResizer isVisible={selected} nodeId={data.nodeId} minWidth={120} minHeight={54} />
         {data.isInlineEditing && data.diagramId && data.nodeId ? (
           renderLabelOrEditor()
         ) : (
@@ -410,7 +452,7 @@ export const BpwinNodeView = memo(function BpwinNodeView({
             ...textStyle,
           }}
         >
-          <NodeResizer isVisible={selected} minWidth={110} minHeight={50} />
+          <BpwinNodeResizer isVisible={selected} nodeId={data.nodeId} minWidth={110} minHeight={50} />
           <span className="font-semibold">{renderLabelOrEditor()}</span>
           {data.roleLabel && (
             <span className="text-[9px] text-blue-900 bg-blue-50 px-1 rounded border border-blue-200 mt-0.5 truncate max-w-full">
@@ -438,7 +480,7 @@ export const BpwinNodeView = memo(function BpwinNodeView({
           fontSize: `${data.textSize ?? 11}px`,
         }}
       >
-        <NodeResizer isVisible={selected} minWidth={100} minHeight={40} />
+        <BpwinNodeResizer isVisible={selected} nodeId={data.nodeId} minWidth={100} minHeight={40} />
         {renderLabelOrEditor()}
       </div>
     );
@@ -448,17 +490,19 @@ export const BpwinNodeView = memo(function BpwinNodeView({
   const isTree = data.entityKind === 'nodeTreeItem';
   return (
     <div
-      className="relative w-full h-full flex items-center justify-center text-center px-2 leading-snug select-none"
+      className={`relative flex h-full w-full select-none items-center justify-center px-2 text-center leading-snug ${isTree ? '' : styles.activity}`}
       style={{
         backgroundColor: fillCol,
         border: `${lw}px solid ${borderCol}`,
+        color: selected && !isTree ? 'var(--canvas-paper)' : 'black',
         ...textStyle,
       }}
     >
-      {!isTree && <NodeResizer isVisible={selected} minWidth={110} minHeight={60} />}
-      {data.decomposed && (
-        <svg className="absolute top-0 right-0 w-4 h-4 pointer-events-none" viewBox="0 0 16 16">
-          <line x1="2" y1="0" x2="16" y2="14" stroke={borderCol} strokeWidth="1.3" />
+      {selected && !isTree && <div className={styles.selection} aria-hidden="true" />}
+      {!isTree && <BpwinNodeResizer isVisible={selected} nodeId={data.nodeId} minWidth={110} minHeight={60} />}
+      {!isTree && (
+        <svg className="pointer-events-none absolute top-0 left-0 h-[6px] w-[6px]" viewBox="0 0 6 6" aria-hidden="true">
+          <line x1="0" y1="6" x2="6" y2="0" stroke={borderCol} />
         </svg>
       )}
       {renderLabelOrEditor()}
@@ -472,9 +516,9 @@ export const BpwinNodeView = memo(function BpwinNodeView({
           {data.roleLabel}
         </span>
       )}
-      {data.code && (
-        <span className="absolute bottom-0.5 right-1.5 text-[10px] bpwin-mono text-slate-700">
-          {data.code}
+      {(data.localNumber ?? data.code) && (
+        <span className="absolute bottom-0.5 right-1.5 text-[10px]" style={{ color: borderCol }}>
+          {data.localNumber ?? data.code}
         </span>
       )}
       <FourSideHandles disabled={isTree} />

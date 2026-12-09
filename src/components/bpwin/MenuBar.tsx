@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import styles from './MenuBar.module.css';
+import { DiagramWindowButtons } from './MdiWorkspace';
 import { useRouter } from 'next/navigation';
 import { createDemoBpwinProject } from '../../core/engine/factory';
-import { exportProjectToBpx, importBpxToProject } from '../../core/generators/bpx';
+import { exportProjectToBpx } from '../../core/generators/bpx';
 import {
   exportActivitiesCsv,
   exportArrowsCsv,
@@ -12,12 +14,19 @@ import {
   generateWebPublisherHtml,
   parseActivityCostsCsv,
 } from '../../core/generators/bpwin-reports';
-import { exportProjectToIdl, importIdlToProject } from '../../core/generators/idl';
-import { exportProjectToPmxml, importPmxmlToProject } from '../../core/generators/pmxml';
+import { exportProjectToIdl } from '../../core/generators/idl';
+import { exportProjectToPmxml } from '../../core/generators/pmxml';
 import { buildDrawingScene } from '../../core/generators/scene';
 import { renderSceneToSvg } from '../../core/generators/svg';
 import { deriveDisplayCodes } from '../../core/schema/process/display-codes';
 import { CATALOG } from '../../i18n/catalog';
+import {
+  copySelectionToClipboard,
+  deleteCurrentSelection,
+  duplicateSelectedNodes,
+  pasteClipboardNodes,
+  selectAllDiagramNodes,
+} from './edit-commands';
 import { useWorkbenchRuntime, useWorkbenchSelector } from './WorkbenchContext';
 
 type MenuKey =
@@ -27,6 +36,7 @@ type MenuKey =
   | 'diagram'
   | 'dictionary'
   | 'model'
+  | 'modelMart'
   | 'tools'
   | 'window'
   | 'help';
@@ -39,17 +49,40 @@ interface MenuItem {
   dividerBefore?: boolean;
   testId?: string;
   isImportFile?: boolean;
-  isImportIdlBpx?: boolean;
   isImportCostsCsv?: boolean;
 }
 
-export function MenuBar() {
+function commands(bar: HTMLElement) {
+  return Array.from(bar.querySelectorAll<HTMLButtonElement>('[role="menu"] button:enabled'));
+}
+
+export function MenuBar({
+  showStandard,
+  showFormatting,
+  showModelMart,
+  showExtensions,
+  onToggleStandard,
+  onToggleFormatting,
+  onToggleModelMart,
+  onToggleExtensions,
+}: {
+  showStandard: boolean;
+  showFormatting: boolean;
+  showModelMart: boolean;
+  showExtensions: boolean;
+  onToggleStandard: () => void;
+  onToggleFormatting: () => void;
+  onToggleModelMart: () => void;
+  onToggleExtensions: () => void;
+}) {
   const router = useRouter();
   const rt = useWorkbenchRuntime();
   const { store } = rt;
   const locale = useWorkbenchSelector((s) => s.locale);
   const doc = useWorkbenchSelector((s) => s.doc);
   const activeWindowId = useWorkbenchSelector((s) => s.activeWindowId);
+  const windows = useWorkbenchSelector(s => s.openWindows);
+  const activeWindow = windows.find(win => win.diagramId === activeWindowId);
   const selection = useWorkbenchSelector((s) => s.selection);
   const showExplorer = useWorkbenchSelector((s) => s.showExplorer);
   const showToolbox = useWorkbenchSelector((s) => s.showToolbox);
@@ -63,8 +96,10 @@ export function MenuBar() {
 
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
+  const [tabStop, setTabStop] = useState<MenuKey>('file');
+  const pending = useRef<number | null>(null);
+  const previous = useRef<HTMLElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const idlBpxInputRef = useRef<HTMLInputElement | null>(null);
   const costsCsvInputRef = useRef<HTMLInputElement | null>(null);
 
   const t = CATALOG[locale];
@@ -73,15 +108,73 @@ export function MenuBar() {
   const page = doc.presentation.pages[activeWindowId];
   const codes = deriveDisplayCodes(model);
 
-  useEffect(() => {
-    const onDocClick = (ev: MouseEvent) => {
-      if (barRef.current && !barRef.current.contains(ev.target as Node)) {
-        setOpenMenu(null);
-      }
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const popup = bar?.querySelector<HTMLElement>('[role="menu"]');
+    const trigger = bar?.querySelector<HTMLElement>('[aria-expanded="true"]');
+    if (!bar || !popup || !trigger) return;
+    const position = () => {
+      const { left, bottom } = trigger.getBoundingClientRect();
+      popup.style.left = Math.max(0, Math.min(left, window.innerWidth - popup.offsetWidth)) + 'px';
+      popup.style.top = bottom + 'px';
+      popup.style.maxHeight = Math.max(0, window.innerHeight - bottom) + 'px';
     };
-    window.addEventListener('mousedown', onDocClick);
-    return () => window.removeEventListener('mousedown', onDocClick);
-  }, []);
+    position();
+    if (pending.current !== null) commands(bar).at(pending.current)?.focus();
+    pending.current = null;
+    const observer = new ResizeObserver(position);
+    observer.observe(bar);
+    window.addEventListener('resize', position);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', position);
+    };
+  }, [openMenu]);
+
+  useEffect(() => {
+    const close = () => setOpenMenu(null);
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !barRef.current?.contains(event.target)) close();
+    };
+    const activate = (event: KeyboardEvent) => {
+      const bar = barRef.current;
+      if (!bar || store.getState().activeDialog || event.defaultPrevented) return;
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
+          event.key.toLowerCase() === 'o' &&
+          !(event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]'))) {
+        event.preventDefault();
+        close();
+        fileInputRef.current?.click();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const triggers = Array.from(bar.querySelectorAll<HTMLButtonElement>('[aria-haspopup="menu"]'));
+      const trigger = event.key === 'F10' ? triggers[0]
+        : event.altKey && triggers.find(button => button.dataset.mnemonic === event.key.toLowerCase());
+      if (!trigger) return;
+      event.preventDefault();
+      if (!bar.contains(document.activeElement)) {
+        previous.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      } else if (event.key === 'F10') {
+        close();
+        previous.current?.focus();
+        return;
+      }
+      trigger.focus();
+      if (event.key === 'F10') close();
+      else if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
+    };
+    window.addEventListener('pointerdown', outside);
+    window.addEventListener('focusin', outside);
+    window.addEventListener('blur', close);
+    window.addEventListener('keydown', activate);
+    return () => {
+      window.removeEventListener('pointerdown', outside);
+      window.removeEventListener('focusin', outside);
+      window.removeEventListener('blur', close);
+      window.removeEventListener('keydown', activate);
+    };
+  }, [store]);
 
   const firstSelectedNodeId = selection?.ids.find((id) =>
     activeDiagram?.nodes.some((n) => n.id === id),
@@ -104,20 +197,12 @@ export function MenuBar() {
       label: t.menus.file,
       items: [
         {
-          label: t.fileMenu.newModel,
+          label: locale === 'ru' ? 'Создать… (Ctrl+N)' : 'New… (Ctrl+N)',
           testId: 'menu-file-new',
           onClick: () => store.getState().setActiveDialog({ kind: 'newModel' }),
         },
         {
-          label: t.fileMenu.openDemo,
-          testId: 'menu-file-demo',
-          onClick: () => {
-            const demo = createDemoBpwinProject(rt.clock.nowIso(), rt.ids, locale);
-            store.getState().replaceProject(demo, null);
-          },
-        },
-        {
-          label: t.fileMenu.openJson,
+          label: locale === 'ru' ? 'Открыть… (Ctrl+O)' : 'Open… (Ctrl+O)',
           testId: 'menu-file-import',
           isImportFile: true,
           onClick: () => {},
@@ -125,7 +210,7 @@ export function MenuBar() {
         {
           label: locale === 'ru' ? 'Импорт IDL / BPX / PMXML…' : 'Import .idl / .bpx / PMXML…',
           testId: 'menu-file-import-idl',
-          isImportIdlBpx: true,
+          isImportFile: true,
           onClick: () => {},
         },
         {
@@ -136,9 +221,22 @@ export function MenuBar() {
         },
         {
           label: t.fileMenu.saveNow,
-          dividerBefore: true,
           testId: 'menu-file-save',
           onClick: () => void rt.triggerSaveNow(),
+        },
+        {
+          label: locale === 'ru' ? 'Печать… (Ctrl+P)' : 'Print… (Ctrl+P)',
+          testId: 'menu-file-print',
+          onClick: () => store.getState().setActiveDialog({ kind: 'printPreview' }),
+        },
+        {
+          label: t.fileMenu.openDemo,
+          dividerBefore: true,
+          testId: 'menu-file-demo',
+          onClick: () => {
+            const demo = createDemoBpwinProject(rt.clock.nowIso(), rt.ids, locale);
+            store.getState().replaceProject(demo, null);
+          },
         },
         {
           label: locale === 'ru' ? 'Web Publish (HTML портал, Ctrl+W)' : 'Web Publish (HTML Portal, Ctrl+W)',
@@ -168,6 +266,7 @@ export function MenuBar() {
         },
         {
           label: locale === 'ru' ? 'Экспорт FIPS 183 IDL (.idl)' : 'Export FIPS 183 IDL (.idl)',
+          disabled: model.diagrams.find((diagram) => diagram.id === model.root)?.notation !== 'IDEF0',
           testId: 'menu-export-idl',
           onClick: () =>
             rt.downloader.download({
@@ -249,7 +348,7 @@ export function MenuBar() {
         {
           label: t.fileMenu.home,
           dividerBefore: true,
-          onClick: () => router.push('/'),
+          onClick: () => router.push('/?welcome=1'),
         },
       ],
     },
@@ -264,6 +363,48 @@ export function MenuBar() {
         {
           label: t.editMenu.redo,
           onClick: () => store.getState().redoDoc(),
+        },
+        {
+          label: locale === 'ru' ? 'Вырезать (Ctrl+X)' : 'Cut (Ctrl+X)',
+          dividerBefore: true,
+          disabled: !selection || selection.ids.length === 0,
+          onClick: () => {
+            const st = store.getState();
+            if (copySelectionToClipboard(st) > 0) deleteCurrentSelection(st);
+          },
+        },
+        {
+          label: t.editMenu.copy,
+          disabled: !selection || selection.ids.length === 0,
+          onClick: () => {
+            copySelectionToClipboard(store.getState());
+          },
+        },
+        {
+          label: t.editMenu.paste,
+          onClick: () => {
+            pasteClipboardNodes(store.getState(), rt.ids);
+          },
+        },
+        {
+          label: locale === 'ru' ? 'Дублировать (Ctrl+D)' : 'Duplicate (Ctrl+D)',
+          disabled: !selection || selection.ids.length === 0,
+          onClick: () => {
+            duplicateSelectedNodes(store.getState(), rt.ids);
+          },
+        },
+        {
+          label: locale === 'ru' ? 'Выделить всё (Ctrl+A)' : 'Select All (Ctrl+A)',
+          onClick: () => {
+            selectAllDiagramNodes(store.getState());
+          },
+        },
+        {
+          label: t.editMenu.deleteSel,
+          disabled: !selection || selection.ids.length === 0,
+          onClick: () => {
+            deleteCurrentSelection(store.getState());
+          },
         },
         {
           label: locale === 'ru' ? 'Копировать рисунок (Copy Picture)' : 'Copy Picture (SVG)',
@@ -305,14 +446,35 @@ export function MenuBar() {
       label: t.menus.view,
       items: [
         {
-          label: t.viewMenu.explorer,
-          checked: showExplorer,
-          onClick: () => store.getState().togglePanel('explorer'),
+          label: locale === 'ru' ? 'Стандартная панель инструментов' : 'Standard Toolbar',
+          checked: showStandard,
+          onClick: onToggleStandard,
         },
         {
           label: t.viewMenu.toolbox,
           checked: showToolbox,
           onClick: () => store.getState().togglePanel('toolbox'),
+        },
+        {
+          label: locale === 'ru' ? 'Панель ModelMart' : 'ModelMart Toolbar',
+          checked: showModelMart,
+          onClick: onToggleModelMart,
+        },
+        {
+          label: t.viewMenu.explorer,
+          checked: showExplorer,
+          onClick: () => store.getState().togglePanel('explorer'),
+        },
+        {
+          label: locale === 'ru' ? 'Панель форматирования' : 'Formatting Toolbar',
+          checked: showFormatting,
+          onClick: onToggleFormatting,
+        },
+        {
+          label: locale === 'ru' ? 'Дополнительные инструменты' : 'Additional Tools',
+          checked: showExtensions,
+          testId: 'menu-view-tool-extensions',
+          onClick: onToggleExtensions,
         },
         {
           label: t.viewMenu.inspector,
@@ -563,6 +725,17 @@ export function MenuBar() {
       ],
     },
     {
+      key: 'modelMart',
+      label: 'ModelMart',
+      items: [
+        {
+          label: locale === 'ru' ? 'Подключение…' : 'Connection…',
+          testId: 'menu-modelmart-connection',
+          onClick: () => store.getState().setActiveDialog({ kind: 'modelMart' }),
+        },
+      ],
+    },
+    {
       key: 'tools',
       label: t.menus.tools,
       items: [
@@ -627,6 +800,13 @@ export function MenuBar() {
           dividerBefore: true,
           onClick: () => store.getState().arrangeWindows('maximize'),
         },
+        ...windows.map((win, index) => ({
+          label: `${index + 1}  ${codes.diagramCodes[win.diagramId] ?? ''} ${model.diagrams.find(d => d.id === win.diagramId)?.title ?? ''}`,
+          dividerBefore: index === 0,
+          checked: win.diagramId === activeWindowId && !win.minimized,
+          testId: `menu-window-select-${win.diagramId}`,
+          onClick: () => store.getState().focusWindow(win.diagramId),
+        })),
       ],
     },
     {
@@ -634,108 +814,161 @@ export function MenuBar() {
       label: t.menus.help,
       items: [
         {
+          label: locale === 'ru' ? 'Горячие клавиши… (Shift+?)' : 'Keyboard Shortcuts… (Shift+?)',
+          testId: 'menu-help-shortcuts',
+          onClick: () => store.getState().setActiveDialog({ kind: 'shortcuts' }),
+        },
+        {
           label: t.helpMenu.about,
+          dividerBefore: true,
           onClick: () => store.getState().setActiveDialog({ kind: 'about' }),
         },
       ],
     },
   ];
 
+  function navigate(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const bar = event.currentTarget;
+    const triggers = Array.from(bar.querySelectorAll<HTMLButtonElement>('[aria-haspopup="menu"]'));
+    const index = menus.findIndex(menu => menu.key === (openMenu ?? tabStop));
+    const trigger = triggers[index];
+    if (!trigger) return;
+    const items = commands(bar);
+    const current = items.findIndex(item => item === event.target);
+    const key = event.key;
+    if (key === 'Tab') {
+      trigger.focus();
+      setOpenMenu(null);
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (key === 'Escape') {
+      if (openMenu) trigger.focus();
+      else previous.current?.focus();
+      setOpenMenu(null);
+    } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      const next = (index + (key === 'ArrowLeft' ? -1 : 1) + menus.length) % menus.length;
+      triggers[next]?.focus();
+      if (openMenu) setOpenMenu(menus[next]?.key ?? null);
+    } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key) ||
+               (current < 0 && (key === 'Enter' || key === ' '))) {
+      const last = key === 'End' || key === 'ArrowUp';
+      if (!openMenu) {
+        pending.current = last ? -1 : 0;
+        setOpenMenu(tabStop);
+      } else if (current < 0 || key === 'Home' || key === 'End') {
+        items.at(last ? -1 : 0)?.focus();
+      } else {
+        items[(current + (last ? -1 : 1) + items.length) % items.length]?.focus();
+      }
+    } else if (key.length === 1 && key !== ' ') {
+      const letter = key.toLowerCase();
+      if (openMenu) {
+        [...items.slice(current + 1), ...items.slice(0, current + 1)]
+          .find(item => item.dataset.label?.toLowerCase().startsWith(letter))?.focus();
+      } else {
+        triggers.find(button => button.dataset.mnemonic === letter)?.click();
+      }
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   const diagCode = codes.diagramCodes[activeWindowId] ?? '';
 
   return (
     <div
-      ref={barRef}
-      className="relative z-50 select-none bg-[#D4D0C8] border-b border-[#808080]"
+      className="relative z-50 shrink-0 select-none"
     >
-      {/* Classic Window Titlebar */}
-      <div className="bpwin-titlebar-active px-2 py-0.5 flex items-center justify-between text-xs">
-        <div className="flex items-center gap-2 font-semibold">
-          <span className="inline-block w-3.5 h-3.5 bg-amber-300 border border-white text-[9px] text-slate-900 text-center leading-[12px] font-bold">
-            B
-          </span>
-          <span>
-            {t.appName} — [{model.title}] — {diagCode} {activeDiagram?.title ?? ''}
-          </span>
+      <div className="workspace-heading">
+        <div className="flex min-w-0 items-center gap-1">
+          <span className={styles.appIcon} aria-hidden="true" />
+          <span className="shrink-0">Computer Associates BPwin</span>
+          {activeDiagram && (
+            <span className="truncate">[({diagCode}) {model.title}]</span>
+          )}
         </div>
         <button
           type="button"
           data-testid="lang-toggle"
           onClick={() => store.getState().setLocale(locale === 'ru' ? 'en' : 'ru')}
-          className="px-2 py-0.5 text-[11px] font-semibold bg-[#D4D0C8] text-slate-900 border border-white hover:bg-[#ECE9D8]"
+          className="workspace-language"
         >
           {locale === 'ru' ? 'RU / EN' : 'EN / RU'}
         </button>
       </div>
 
-      {/* 9-Menu Bar */}
-      <div className="flex items-center px-1 py-0.5 text-xs">
-        {menus.map((m) => (
-          <div key={m.key} className="relative">
-            <button
-              type="button"
-              data-testid={`menubar-${m.key}`}
-              onClick={() => setOpenMenu((prev) => (prev === m.key ? null : m.key))}
-              onMouseEnter={() => {
-                if (openMenu && openMenu !== m.key) setOpenMenu(m.key);
-              }}
-              className={`px-2 py-0.5 border ${
-                openMenu === m.key
-                  ? 'bg-[#0A246A] text-white border-[#0A246A]'
-                  : 'border-transparent hover:border-t-white hover:border-l-white hover:border-r-[#808080] hover:border-b-[#808080]'
-              }`}
-            >
-              {m.label}
-            </button>
+      <div className={styles.menuBand}>
+      {activeWindow?.maximized && !activeWindow.minimized && (
+        <span className={styles.documentIcon} aria-hidden="true" />
+      )}
+      <div ref={barRef} role="menubar" aria-label={locale === 'ru' ? 'Главное меню' : 'Main menu'}
+        className={`${styles.bar} flex-1 min-w-0`} onKeyDown={navigate}>
+        {menus.map(m => {
+          const mark = m.key === 'dictionary' ? 1 : 0;
+          const expanded = openMenu === m.key;
+          return (
+            <div key={m.key} role="none">
+              <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={expanded}
+                data-mnemonic={m.label.charAt(mark).toLowerCase()} tabIndex={tabStop === m.key ? 0 : -1}
+                className={styles.trigger} data-testid={`menubar-${m.key}`}
+                onFocus={() => setTabStop(m.key)}
+                onClick={event => {
+                  event.currentTarget.focus();
+                  setOpenMenu(expanded ? null : m.key);
+                }}
+                onPointerEnter={event => {
+                  if (event.pointerType === 'mouse' && openMenu && !expanded) {
+                    event.currentTarget.focus();
+                    setOpenMenu(m.key);
+                  }
+                }}>
+                {m.label.slice(0, mark)}<u>{m.label[mark]}</u>{m.label.slice(mark + 1)}
+              </button>
+              {expanded && (
+                <div role="menu" aria-label={m.label} className={styles.popup}>
+                  {m.items.map((item, idx) => {
+                    const shortcut = item.label.match(/ \((Ctrl\+(?:Shift\+)?[A-Z0-9+\-']|Shift\+[?0-9]|Alt\+Enter|Del|F\d+)\)/);
+                    return (
+                      <div key={idx} role="none">
+                        {item.dividerBefore && <div role="separator" className={styles.separator} />}
+                        <button type="button" tabIndex={-1} disabled={item.disabled}
+                          role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+                          aria-checked={item.checked} data-testid={item.testId} data-label={item.label}
+                          className={styles.command}
+                          onPointerEnter={event => {
+                            if (event.pointerType === 'mouse') event.currentTarget.focus({ preventScroll: true });
+                          }}
+                          onClick={() => {
+                            barRef.current?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')?.focus();
+                            setOpenMenu(null);
+                            if (item.isImportFile) fileInputRef.current?.click();
+                            else if (item.isImportCostsCsv) costsCsvInputRef.current?.click();
+                            else item.onClick();
+                          }}>
+                          <span aria-hidden="true">{item.checked ? '✓' : ''}</span>
+                          <span>{shortcut ? item.label.replace(shortcut[0], '') : item.label}</span>
+                          {shortcut && <span>{shortcut[1]}</span>}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
 
-            {openMenu === m.key && (
-              <div className="absolute left-0 top-full bpwin-raised py-1 min-w-[240px] shadow-md z-50">
-                {m.items.map((item, idx) => (
-                  <div key={`${m.key}-${idx}`}>
-                    {item.dividerBefore && (
-                      <div className="my-1 border-t border-[#808080] border-b border-b-white" />
-                    )}
-                    <button
-                      type="button"
-                      disabled={item.disabled}
-                      data-testid={item.testId}
-                      onClick={() => {
-                        setOpenMenu(null);
-                        if (item.isImportFile) {
-                          fileInputRef.current?.click();
-                        } else if (item.isImportIdlBpx) {
-                          idlBpxInputRef.current?.click();
-                        } else if (item.isImportCostsCsv) {
-                          costsCsvInputRef.current?.click();
-                        } else {
-                          item.onClick();
-                        }
-                      }}
-                      className={`w-full text-left px-3 py-1 flex items-center justify-between text-xs ${
-                        item.disabled
-                          ? 'text-[#808080] cursor-not-allowed'
-                          : 'hover:bg-[#0A246A] hover:text-white'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <span className="w-3 inline-block text-center">
-                          {item.checked ? '✓' : ''}
-                        </span>
-                        <span>{item.label}</span>
-                      </span>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
+        {activeWindow?.maximized && !activeWindow.minimized && (
+          <DiagramWindowButtons diagramId={activeWindowId} maximized />
+        )}
       </div>
 
       <input
         ref={fileInputRef}
         type="file"
-        accept=".json,.bpw.json,application/json"
+        accept=".json,.bpw.json,.idl,.bpx,.xml"
         className="hidden"
         onChange={(ev) => {
           const file = ev.target.files?.[0];
@@ -743,36 +976,6 @@ export function MenuBar() {
             void rt.triggerImportFile(file);
             ev.target.value = '';
           }
-        }}
-      />
-      <input
-        ref={idlBpxInputRef}
-        type="file"
-        accept=".idl,.bpx,.xml"
-        className="hidden"
-        onChange={async (ev) => {
-          const file = ev.target.files?.[0];
-          if (!file) return;
-          const text = await file.text();
-          const low = file.name.toLowerCase();
-          const imported = low.endsWith('.idl')
-            ? importIdlToProject(text, rt.ids, rt.clock.nowIso())
-            : text.includes('<PMModel') || low.endsWith('.xml')
-              ? importPmxmlToProject(text, rt.ids, rt.clock.nowIso()) ??
-                importBpxToProject(text, rt.ids, rt.clock.nowIso())
-              : importBpxToProject(text, rt.ids, rt.clock.nowIso());
-          if (imported) {
-            store.getState().replaceProject(imported, null);
-          } else {
-            store
-              .getState()
-              .setLastError(
-                locale === 'ru'
-                  ? 'Не удалось разобрать файл IDL/BPX.'
-                  : 'Failed to parse IDL/BPX file.',
-              );
-          }
-          ev.target.value = '';
         }}
       />
       <input

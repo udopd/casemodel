@@ -11,7 +11,7 @@ The [Phase 1 contract agreement](CONTRACTS.md) specifies the portable v1 types, 
 ### Confirmed requirements
 
 - Phase 1 delivers process modeling: IDEF0, Gane & Sarson DFD, and IDEF3 process flow descriptions.
-- Every process model starts with IDEF0. DFD and IDEF3 are available through decomposition, not as independent root models.
+- A process model can start with IDEF0, DFD, or IDEF3 PFDD. Hybrid DFD and IDEF3 decomposition remains supported.
 - Users may create notation-invalid connections. The editor retains them and reports errors instead of blocking the connection gesture.
 - A persistent model status bar lists violations across the entire model. A green check appears only after the current model revision has been checked and no issues remain.
 - The first release targets small educational projects with up to 20 diagrams. This is the initial qualification target, not an arbitrary file-format limit.
@@ -100,7 +100,7 @@ These are planned locations, not files created in the architecture stage.
 
 A `ProjectDocument` is the portable `.bpw.json` envelope. It contains a format identifier, schema version, application version, project ID, monotonic revision, metadata, model collections, and persisted presentation data.
 
-Phase 1 presents one process model per project. The envelope uses a collection so Phase 2 can add data models without changing every reference. Each process model owns one IDEF0 root diagram. Diagrams belong to exactly one model and have at most one decomposition parent. The decomposition hierarchy must be acyclic; the arrows inside a diagram need not be acyclic.
+The editor presents one process model per project. The envelope uses a collection so Phase 2 can add data models without changing every reference. Each process model owns one root diagram of notation IDEF0, DFD, or IDEF3 PFDD. Diagrams belong to exactly one model and have at most one decomposition parent. The decomposition hierarchy must be acyclic. Arrows inside a diagram can be cyclic. Root notation uses the existing diagram discriminator. V1 documents remain readable without migration.
 
 | Concept | Meaning and ownership |
 | --- | --- |
@@ -237,11 +237,11 @@ The canvas renders only the active diagram with memoized custom nodes/edges, sta
 
 ## 9. Workbench and localization
 
-Desktop layout: 48 px toolbar, collapsible 260 px explorer, flexible canvas, 280 px contextual inspector, and an additional persistent bottom model status bar. The status bar reduces canvas height rather than overlapping graph content.
+Use BPwin 4.1 as the desktop reference for compact docked toolbars, the resizable explorer, model dialogs, and diagram windows. Keep the contextual inspector available through the interface and reserve canvas space for persistent model diagnostics.
 
 The toolbar groups project/file operations, undo/redo, notation-appropriate insertion, decomposition, layout, frame visibility, validation and export. The explorer shows model hierarchy and issue badges. The inspector edits the selected node/relation/diagram with notation-specific fields and dictionary references.
 
-Use the specified palette: canvas `#F8FAFC`, panels `#FFFFFF`, borders `#E2E8F0`, accent `#2563EB`. Bundle Inter with Cyrillic coverage; use 13 px as the initial UI text size and monospace for technical codes. Keyboard focus, accessible names and severity icons must not depend on color alone.
+Use the native light workbench surfaces and compact typography as the visual reference. Bundle Inter with Cyrillic coverage for fallback. Keyboard focus, accessible names, and severity icons must not depend on color alone.
 
 Narrow screens collapse side panels into drawers; the status bar remains reachable. Desktop keyboard/mouse editing is the initial qualification target. Full touch/CAD parity is a separate acceptance decision, not implied by a responsive shell.
 
@@ -338,7 +338,7 @@ Unit/integration and browser-test effort should broadly follow the requested 70/
 | 1. Bootstrap | Instructions, skills, dependencies, static shell and CI definitions | Strict typing, import boundaries, static build and minimal browser smoke pass |
 | 2. Domain and persistence | Schemas, migrations, command engine, history and recovery | Round trips, semantic-invalid documents, recovery failures and atomic undo tested |
 | 3. IDEF0 vertical slice | Context, blocks/arrows, decomposition, inheritance, tunnels, branches, status bar | Parent-child changes reconcile; all issues reachable; fixed-position routing gate passes |
-| 4. Hybrid notations | DFD and IDEF3 descendants with mapping and validators | No independent roots; invalid relations retained and correctly diagnosed |
+| 4. DFD and IDEF3 | Independent roots and descendants with mapping and validators | Invalid relations retained and correctly diagnosed |
 | 5. Output and qualification | Frame, PNG, portable SVG, PDF, scale fixtures | All diagrams export, Cyrillic renders, report ordering and dictionary correct |
 | 6. Release | Tested static container and deployment/rollback process | Full verification suite and production-image smoke pass |
 | 7. ERwin expansion | Data models, dialects and traceability | Dedicated Phase 2 specification and acceptance suite |

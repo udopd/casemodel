@@ -190,3 +190,159 @@ textarea:focus-visible {
   outline: 2px solid #0a246a;
   outline-offset: 1px;
 }
+
+/* BPwin 4.1 system colors sampled with the default workstation theme. */
+.bpwin-desktop {
+  --bpwin-face: #f0f0f0;
+  --bpwin-face-light: #fff;
+  --bpwin-selection: #0078d7;
+  --bpwin-mdi-bg: #ababab;
+  background: var(--bpwin-face);
+  color: #000;
+  font: 12px/1.35 Tahoma, 'Segoe UI', sans-serif;
+}
+.workspace-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 24px;
+  padding: 1px 5px 1px 1px;
+  border-bottom: 1px solid #aaa;
+  background: #f4f2f5;
+  color: #1a1a1a;
+}
+.workspace-language {
+  flex: none;
+  padding: 0 3px;
+  border: 1px solid transparent;
+}
+.workspace-language:hover {
+  border-color: white #888 #888 white;
+}
+.desktop-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: max-content;
+  max-width: 100%;
+  height: 24px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 1px 2px 1px 1px;
+  border: 1px solid;
+  border-color: #fff #909090 #909090 #fff;
+  user-select: none;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.desktop-strip > * { flex-shrink: 0; }
+.standard-strip { min-width: min(100%, 362px); }
+.modelmart-strip { min-width: min(100%, 228px); }
+.standard-strip::before, .modelmart-strip::before, .formatting-strip::before, .extension-strip::before {
+  content: "";
+  width: 4px;
+  height: 18px;
+  flex: none;
+  margin-right: 1px;
+  border: 1px solid;
+  border-color: #fff #aaa #fff #fff;
+}
+.desktop-strip .bpwin-tool-btn, .modeling-strip .bpwin-btn {
+  min-width: 19px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 0;
+}
+.modeling-strip .bpwin-btn {
+  min-width: 18px;
+}
+.modeling-strip {
+  min-width: min(100%, 180px);
+}
+.bpwin-native-tool-glyph {
+  display: inline-block;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 15px;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+button:disabled > .bpwin-native-tool-glyph {
+  filter: grayscale(1);
+  opacity: .48;
+}
+.tool-band-divider, .modeling-strip > .tool-extensions {
+  border-inline-start: 1px solid #aaa;
+  box-shadow: inset 1px 0 #fff;
+}
+.tool-band-divider {
+  height: 17px;
+  width: 2px;
+  margin-inline: 3px;
+}
+.modeling-strip > .tool-extensions {
+  padding-inline-start: 3px;
+  margin-inline-start: 3px;
+}
+.standard-strip svg, .modeling-strip svg { width: 14px; height: 14px; }
+.standard-strip select {
+  width: 116px;
+  height: 18px;
+  margin-inline: 3px;
+  background: white;
+  border: 1px inset #aaa;
+}
+.standard-strip button > span.sm\:inline { display: none; }
+.formatting-strip { gap: 4px; }
+.formatting-strip > * { margin-block: 0; }
+.modeling-strip > div {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+.modeling-strip .bpwin-btn:not([data-active="true"]):not(:hover) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.modeling-strip .bpwin-btn:hover:not(:disabled) {
+  border-color: white #888 #888 white;
+  box-shadow: none;
+}
+.modeling-strip .bpwin-btn[data-active="true"] { background: #ddd; }
+.modeling-strip span.truncate {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.modeling-strip [data-testid="toolbox-float-toggle"] {
+  min-width: 9px;
+  width: 9px;
+  cursor: pointer;
+}
+.modeling-strip [data-testid="toolbox-float-toggle"] svg { display: none; }
+.modeling-strip [data-testid="toolbox-float-toggle"]::after {
+  content: "";
+  width: 4px;
+  height: 16px;
+  border: 1px outset white;
+}
+.desktop-strip :focus-visible { outline: 1px dotted black; outline-offset: -2px; }
+.desktop-status { background: var(--bpwin-face); }
+.desktop-status > div:last-child { min-height: 19px; padding: 1px; gap: 2px; overflow-x: auto; }
+.desktop-status > div:last-child .bpwin-sunken {
+  background: var(--bpwin-face);
+  padding-block: 1px;
+  border-color: #aaa white white #aaa;
+  box-shadow: none;
+  white-space: nowrap;
+}

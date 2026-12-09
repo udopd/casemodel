@@ -1,0 +1,83 @@
+.menuBand {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  border: 1px solid;
+  border-color: #fff #909090 #909090 #fff;
+  background: var(--bpwin-face);
+}
+
+.appIcon,
+.documentIcon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: url('/icons/bpwin-application.png') center / 16px 16px no-repeat;
+}
+
+.documentIcon {
+  width: 13px;
+  background-image: url('/icons/bpwin-document.png');
+  background-size: 10px 10px;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 1px;
+  color: #000;
+  font: inherit;
+}
+
+.bar button {
+  font: inherit;
+  cursor: default;
+}
+
+.trigger {
+  padding: 2px 5px;
+  border: 1px solid transparent;
+}
+
+.trigger:hover {
+  border-color: #fff #808080 #808080 #fff;
+}
+
+.trigger[aria-expanded="true"] {
+  border-color: #808080 #fff #fff #808080;
+}
+
+.popup {
+  position: fixed;
+  z-index: 1;
+  width: max-content;
+  min-width: min(165px, 100vw);
+  max-width: 100vw;
+  overflow: auto;
+  padding: 2px;
+  border: 1px solid;
+  border-color: #fff #404040 #404040 #fff;
+  background: var(--bpwin-face);
+  box-shadow: inset -1px -1px #808080, 2px 2px 3px #0005;
+}
+
+.command {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 20px;
+  padding: 2px 14px 2px 2px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.command span:first-child { text-align: center; }
+.command span:nth-child(3) { margin-left: 16px; }
+.command:disabled { color: #767676; text-shadow: 1px 1px white; }
+.command:focus { background: Highlight; color: HighlightText; }
+.bar button:focus-visible { outline: 1px dotted currentColor; outline-offset: -3px; }
+.separator { margin: 3px 2px; border-top: 1px solid #aaa; border-bottom: 1px solid white; }

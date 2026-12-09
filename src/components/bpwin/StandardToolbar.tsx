@@ -1,20 +1,18 @@
 'use client';
 
+import { useRef } from 'react';
 import { useStore } from 'zustand';
 import {
   ArrowUpFromLine,
-  BookOpen,
   CheckCircle2,
-  FilePlus2,
+  ZoomIn,
+  ZoomOut,
   FileText,
-  FolderOpen,
   GitFork,
   Grid3x3,
   Image as ImageIcon,
   LayoutGrid,
-  Printer,
   Redo2,
-  Save,
   Sparkles,
   Tags,
   Undo2,
@@ -22,14 +20,23 @@ import {
 import {
   IconAbcCoin,
   IconNodeTree,
-  IconReportRtb,
   IconSquiggle,
   IconSwimLanes,
 } from './BpwinIcons';
+import { NativeToolGlyph } from './NativeToolGlyph';
 import { CATALOG } from '../../i18n/catalog';
 import { useWorkbenchRuntime, useWorkbenchSelector } from './WorkbenchContext';
 
-export function StandardToolbar() {
+export function StandardToolbar({
+  visible,
+  showExtensions,
+  onToggleModelMart,
+}: {
+  visible: boolean;
+  showExtensions: boolean;
+  onToggleModelMart: () => void;
+}) {
+  const picker = useRef<HTMLInputElement>(null);
   const rt = useWorkbenchRuntime();
   const { store } = rt;
   const locale = useWorkbenchSelector((s) => s.locale);
@@ -58,23 +65,25 @@ export function StandardToolbar() {
   const btnCls = 'bpwin-tool-btn p-1 rounded-[1px] flex items-center gap-1 text-[11px]';
 
   return (
-    <div className="bg-[#D4D0C8] border-b border-[#808080] px-1.5 py-1 flex flex-wrap items-center gap-1 select-none">
-      {/* File group */}
+    <>
+      {visible && <div className="desktop-strip standard-strip" data-testid="standard-toolbar">
+      {/* Standard BPwin command band */}
       <button
         type="button"
         className={btnCls}
         title={t.fileMenu.newModel}
         onClick={() => store.getState().setActiveDialog({ kind: 'newModel' })}
       >
-        <FilePlus2 className="w-4 h-4 text-slate-800" />
+        <NativeToolGlyph toolbar="standard" cell={0} />
       </button>
       <button
         type="button"
         className={btnCls}
-        title={t.fileMenu.exportJson}
-        onClick={() => void rt.triggerExport({ format: 'json', scope: { kind: 'project' } })}
+        data-testid="toolbar-open"
+        title={locale === 'ru' ? 'Открыть модель (Ctrl+O)' : 'Open model (Ctrl+O)'}
+        onClick={() => picker.current?.click()}
       >
-        <FolderOpen className="w-4 h-4 text-amber-700" />
+        <NativeToolGlyph toolbar="standard" cell={1} />
       </button>
       <button
         type="button"
@@ -83,11 +92,82 @@ export function StandardToolbar() {
         title={t.fileMenu.saveNow}
         onClick={() => void rt.triggerSaveNow()}
       >
-        <Save className="w-4 h-4 text-blue-800" />
+        <NativeToolGlyph toolbar="standard" cell={2} />
       </button>
 
-      <div className="w-[1px] h-5 bg-[#808080] mx-0.5" />
+      <span className="tool-band-divider" aria-hidden="true" />
 
+      <button
+        type="button"
+        data-testid="toolbar-print-preview"
+        className={btnCls}
+        title={locale === 'ru' ? 'Предпросмотр печати (Тайлинг)' : 'Print Preview (Tiling)'}
+        onClick={() => store.getState().setActiveDialog({ kind: 'printPreview' })}
+      >
+        <NativeToolGlyph toolbar="standard" cell={3} />
+      </button>
+      <button
+        type="button"
+        data-testid="toolbar-rtb"
+        className={btnCls}
+        title={locale === 'ru' ? 'Конструктор отчётов (RTB)' : 'Report Template Builder'}
+        onClick={() => store.getState().setActiveDialog({ kind: 'rtb' })}
+      >
+        <NativeToolGlyph toolbar="standard" cell={5} />
+      </button>
+      <input hidden type="file" ref={picker} accept=".json,.bpw.json,.idl,.bpx,.xml"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void rt.triggerImportFile(file);
+        }}
+      />
+      <select
+        data-testid="toolbar-zoom"
+        aria-label={t.viewMenu.zoomDialog}
+        value={zoomPercent}
+        onChange={(event) => {
+          if (event.target.value === 'custom') store.getState().setActiveDialog({ kind: 'zoom' });
+          else store.getState().setZoomPercent(Number(event.target.value));
+        }}
+      >
+        {Array.from(new Set([25, 50, 75, 100, 125, 150, 175, 200, zoomPercent]))
+          .sort((a, b) => a - b)
+          .map((z) => <option key={z} value={z}>{z}%</option>)}
+        <option value="custom">{t.viewMenu.zoomDialog}</option>
+      </select>
+      <button type="button" className={btnCls} data-testid="toolbar-fit"
+        title={locale === 'ru' ? 'Показать лист целиком' : 'Fit page'}
+        onClick={() => store.getState().requestFitPage()}>
+        <NativeToolGlyph toolbar="standard" cell={6} />
+      </button>
+      <button type="button" className={btnCls} title={t.viewMenu.zoomDialog}
+        onClick={() => store.getState().setActiveDialog({ kind: 'zoom' })}>
+        <NativeToolGlyph toolbar="standard" cell={7} />
+      </button>
+      <button type="button" className={btnCls} title={locale === 'ru' ? 'Проверка орфографии (F7)' : 'Spelling (F7)'}
+        onClick={() => store.getState().setActiveDialog({ kind: 'spelling' })}>
+        <NativeToolGlyph toolbar="standard" cell={8} />
+      </button>
+      <button type="button" className={btnCls} title={t.viewMenu.explorer}
+        onClick={() => store.getState().togglePanel('explorer')}>
+        <NativeToolGlyph toolbar="standard" cell={9} />
+      </button>
+      <button type="button" className={btnCls} title={locale === 'ru' ? 'Панель ModelMart' : 'ModelMart toolbar'}
+        onClick={onToggleModelMart}>
+        <NativeToolGlyph toolbar="standard" cell={10} />
+      </button>
+      </div>}
+      {showExtensions && <div className="desktop-strip extension-strip" data-testid="extension-toolbar"
+        role="group" aria-label={locale === 'ru' ? 'Дополнительные инструменты' : 'Additional Tools'}>
+      <button type="button" className={btnCls} title={locale === 'ru' ? 'Увеличить' : 'Zoom in'}
+        disabled={zoomPercent >= 200} onClick={() => store.getState().setZoomPercent(zoomPercent + 10)}>
+        <ZoomIn />
+      </button>
+      <button type="button" className={btnCls} title={locale === 'ru' ? 'Уменьшить' : 'Zoom out'}
+        disabled={zoomPercent <= 25} onClick={() => store.getState().setZoomPercent(zoomPercent - 10)}>
+        <ZoomOut />
+      </button>
       {/* Undo / Redo */}
       <button
         type="button"
@@ -110,7 +190,7 @@ export function StandardToolbar() {
         <Redo2 className="w-4 h-4" />
       </button>
 
-      <div className="w-[1px] h-5 bg-[#808080] mx-0.5" />
+      <span className="tool-band-divider" aria-hidden="true" />
 
       {/* BPwin Hierarchy & Diagrams */}
       <button
@@ -146,15 +226,6 @@ export function StandardToolbar() {
       </button>
       <button
         type="button"
-        data-testid="toolbar-dictionary"
-        className={btnCls}
-        title={t.dictionaryMenu.arrowDict}
-        onClick={() => store.getState().setActiveDialog({ kind: 'dictionary', tab: 'flow' })}
-      >
-        <BookOpen className="w-4 h-4 text-indigo-900" />
-      </button>
-      <button
-        type="button"
         data-testid="toolbar-roles"
         className={btnCls}
         title={locale === 'ru' ? 'Роли и дорожки (Swim Lanes)' : 'Roles & Swim Lanes'}
@@ -172,7 +243,7 @@ export function StandardToolbar() {
         <Tags className="w-4 h-4 text-teal-800" />
       </button>
 
-      <div className="w-[1px] h-5 bg-[#808080] mx-0.5" />
+      <span className="tool-band-divider" aria-hidden="true" />
 
       {/* Layout, Grid, Squiggles, ABC */}
       <button
@@ -229,27 +300,9 @@ export function StandardToolbar() {
         <LayoutGrid className="w-4 h-4" />
       </button>
 
-      <div className="w-[1px] h-5 bg-[#808080] mx-0.5" />
+      <span className="tool-band-divider" aria-hidden="true" />
 
       {/* Check, Reports & Exports */}
-      <button
-        type="button"
-        data-testid="toolbar-rtb"
-        className={btnCls}
-        title={locale === 'ru' ? 'Конструктор отчётов (RTB)' : 'Report Template Builder'}
-        onClick={() => store.getState().setActiveDialog({ kind: 'rtb' })}
-      >
-        <IconReportRtb size={16} />
-      </button>
-      <button
-        type="button"
-        data-testid="toolbar-print-preview"
-        className={btnCls}
-        title={locale === 'ru' ? 'Предпросмотр печати (Тайлинг)' : 'Print Preview (Tiling)'}
-        onClick={() => store.getState().setActiveDialog({ kind: 'printPreview' })}
-      >
-        <Printer className="w-4 h-4 text-slate-800" />
-      </button>
       <button
         type="button"
         data-testid="toolbar-check"
@@ -291,11 +344,7 @@ export function StandardToolbar() {
         <FileText className="w-4 h-4 text-rose-800" />
       </button>
 
-      <div className="ml-auto flex items-center gap-1 text-[11px]">
-        <span className="bpwin-sunken px-1.5 py-0.5 bpwin-mono text-[11px] bg-white">
-          {zoomPercent}%
-        </span>
-      </div>
-    </div>
+      </div>}
+    </>
   );
 }

@@ -12,16 +12,19 @@ import type { DataUsageEntry, UdpValue } from '../../../core/schema/process/diag
 import type { ModelStatus } from '../../../core/schema/process/document';
 import type { KitStatus } from '../../../core/schema/presentation';
 import { CATALOG } from '../../../i18n/catalog';
+import type { ActivityPropertyTab, ArrowPropertyTab } from '../../../store/workbench-store';
 import { useWorkbenchRuntime, useWorkbenchSelector } from '../WorkbenchContext';
 import { DialogFrame } from './DialogFrame';
 
 export function ActivityPropertiesDialog({
   diagramId,
   nodeId,
+  initialTab = 'general',
   onClose,
 }: {
   diagramId: DiagramId;
   nodeId: NodeId;
+  initialTab?: ActivityPropertyTab;
   onClose: () => void;
 }) {
   const { store } = useWorkbenchRuntime();
@@ -37,7 +40,7 @@ export function ActivityPropertiesDialog({
   const roles = model.roles ?? [];
   const udpDefs = (model.udpDefinitions ?? []).filter((u) => u.target === 'activity');
 
-  const [tab, setTab] = useState<'general' | 'abc' | 'udp' | 'crud' | 'style' | 'icom' | 'elab'>('general');
+  const [tab, setTab] = useState(initialTab);
   const [dataUsage, setDataUsage] = useState<DataUsageEntry[]>(
     node && 'dataUsage' in node && node.dataUsage ? [...node.dataUsage] : [],
   );
@@ -602,10 +605,12 @@ export function ActivityPropertiesDialog({
 export function ArrowPropertiesDialog({
   diagramId,
   relationId,
+  initialTab = 'general',
   onClose,
 }: {
   diagramId: DiagramId;
   relationId: RelationId;
+  initialTab?: ArrowPropertyTab;
   onClose: () => void;
 }) {
   const { store, ids } = useWorkbenchRuntime();
@@ -622,7 +627,7 @@ export function ArrowPropertiesDialog({
     ? model.dictionary.find((c) => c.id === rel.concept)
     : undefined;
 
-  const [tab, setTab] = useState<'general' | 'parts' | 'entities' | 'tunnel' | 'udp'>('general');
+  const [tab, setTab] = useState(initialTab);
   const [arrowEntityIds, setArrowEntityIds] = useState<string[]>(
     rel && 'arrowEntityIds' in rel && rel.arrowEntityIds ? [...rel.arrowEntityIds] : [],
   );
@@ -1006,7 +1011,7 @@ export function DiagramPropertiesDialog({
         </div>
       </div>
       <div className="flex justify-end gap-2 pt-2 border-t border-[#808080]">
-        <button type="button" onClick={handleSave} className="bpwin-btn px-4 py-1 font-semibold">
+        <button data-default type="button" onClick={handleSave} className="bpwin-btn px-4 py-1 font-semibold">
           {CATALOG[locale].common.ok}
         </button>
         <button type="button" onClick={onClose} className="bpwin-btn px-4 py-1">
@@ -1097,7 +1102,7 @@ export function ModelPropertiesDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       <div className="flex justify-end gap-2 pt-2 border-t border-[#808080]">
-        <button type="button" onClick={handleSave} className="bpwin-btn px-4 py-1 font-semibold">
+        <button data-default type="button" onClick={handleSave} className="bpwin-btn px-4 py-1 font-semibold">
           {CATALOG[locale].common.ok}
         </button>
         <button type="button" onClick={onClose} className="bpwin-btn px-4 py-1">

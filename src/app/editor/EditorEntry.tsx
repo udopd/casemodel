@@ -4,10 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { BrowserExportAdapter } from '../../adapters/export/browser-exporter';
 import { BrowserFileDownloadAdapter } from '../../adapters/files/browser-download';
+import { readProjectFile } from '../../adapters/files/read-project-file';
 import { ElkPlacementAdapter } from '../../adapters/layout/elk-placement';
 import { LocalStorageProjectRepository } from '../../adapters/persistence/local-storage-repository';
 import { BrowserClock, BrowserIdGenerator } from '../../adapters/runtime/browser-ports';
 import { PureFileImportPort, WorkbenchService } from '../../application/workbench-service';
+import { importProjectBytes, MAX_PROJECT_FILE_BYTES } from '../../application/import-project';
 import { BpwinWorkbench } from '../../components/bpwin/BpwinWorkbench';
 import {
   WorkbenchProvider,
@@ -26,6 +28,7 @@ export function EditorEntry() {
   const searchParams = useSearchParams();
   const projectParam = searchParams.get('project');
   const demoParam = searchParams.get('demo');
+  const locale = searchParams.get('lang') === 'en' ? 'en' : 'ru';
 
   const [runtime] = useState(() => {
     const ids = new BrowserIdGenerator();
@@ -59,7 +62,7 @@ export function EditorEntry() {
 
     const initialDoc =
       demoParam === '1'
-        ? createDemoBpwinProject(clock.nowIso(), ids, 'ru')
+        ? createDemoBpwinProject(clock.nowIso(), ids, locale)
         : createEmptyBpwinProject({
             title: 'Новая модель BPwin',
             author: 'Аналитик',
@@ -71,6 +74,7 @@ export function EditorEntry() {
           });
 
     const store = createWorkbenchStore({ initialDoc, service, ids, clock });
+    store.getState().setLocale(locale);
     storeRef = store;
 
     return {
@@ -123,9 +127,12 @@ export function EditorEntry() {
     st.setSaveStatus({ state: 'saving' });
     const res = await repository.save(st.doc, st.storedRevision);
     saveInFlightRef.current = false;
+    const current = store.getState();
+    if (current.openId !== st.openId) return;
     if (res.ok) {
-      store.getState().setStoredRevision(res.value.revision);
-      store.getState().setSaveStatus({
+      current.setStoredRevision(res.value.revision);
+      if (current.doc.revision !== res.value.revision) return;
+      current.setSaveStatus({
         state: 'saved',
         revision: res.value.revision,
         at: runtime.clock.nowIso(),
@@ -151,11 +158,19 @@ export function EditorEntry() {
 
   const triggerImportFile = useCallback(
     async (file: File) => {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const res = await service.openImportedBytes(bytes);
+      const { openId, doc } = store.getState();
+      const bytes = await readProjectFile(file, MAX_PROJECT_FILE_BYTES);
+      const res = bytes.ok ? await importProjectBytes(file.name, bytes.value, {
+        ids, clock: runtime.clock, json: runtime.importer,
+      }) : bytes;
       const st = store.getState();
+      if (st.openId !== openId || st.doc.revision !== doc.revision) return;
       if (!res.ok) {
-        st.setLastError(formatOpenFileError(res.error, st.locale));
+        st.setLastError(file.name.toLowerCase().endsWith('.bp1')
+          ? (st.locale === 'ru'
+            ? 'BP1 — двоичный формат. Откройте модель в BPwin и сохраните её в XML или IDEF0 IDL.'
+            : 'BP1 is a binary format. Open the model in BPwin and save it as XML or IDEF0 IDL.')
+          : formatOpenFileError(res.error, st.locale));
         return;
       }
       if (res.value.id === st.doc.id) {
@@ -163,10 +178,15 @@ export function EditorEntry() {
         return;
       }
       const locked = await repository.acquireWriterLock?.(res.value.id);
+      const current = store.getState();
+      if (current.openId !== openId || current.doc.revision !== doc.revision) {
+        if (locked) repository.releaseWriterLock(res.value.id);
+        return;
+      }
       st.setReadOnlyMode(locked === false);
       st.replaceProject(res.value, null);
     },
-    [repository, service, store],
+    [ids, repository, runtime.clock, runtime.importer, store],
   );
 
   const triggerRecover = useCallback(async () => {
@@ -263,6 +283,7 @@ export function EditorEntry() {
 
   // Subscribe to document revision changes for validation, worker routing, and 500ms debounced autosave
   useEffect(() => {
+    let prevOpenId = store.getState().openId;
     let prevRev = -1;
     let prevDiagId = store.getState().activeWindowId;
 
@@ -271,8 +292,10 @@ export function EditorEntry() {
       const rev = st.doc.revision;
       const diagId = st.activeWindowId;
 
-      const revChanged = rev !== prevRev;
+      // A newly opened project may have the same revision as the initial document.
+      const revChanged = st.openId !== prevOpenId || rev !== prevRev;
       if (revChanged) {
+        prevOpenId = st.openId;
         prevRev = rev;
         void triggerCheckModel();
 

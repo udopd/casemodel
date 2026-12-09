@@ -1,11 +1,54 @@
 'use client';
 
 import { useMemo, useRef } from 'react';
-import { Maximize2, Minimize2, Square, X } from 'lucide-react';
+import { Copy, Minus, Square, X } from 'lucide-react';
 import { deriveDisplayCodes } from '../../core/schema/process/display-codes';
 import type { DiagramId } from '../../core/schema/common/ids';
 import { BpwinDiagramCanvas } from '../canvas/BpwinDiagramCanvas';
 import { useWorkbenchRuntime, useWorkbenchSelector } from './WorkbenchContext';
+
+export function DiagramWindowButtons({ diagramId, maximized }: { diagramId: DiagramId; maximized: boolean }) {
+  const { store } = useWorkbenchRuntime();
+  const ru = useWorkbenchSelector(s => s.locale === 'ru');
+  const canClose = useWorkbenchSelector(s => s.openWindows.length > 1);
+  const controls = [
+    {
+      key: 'minimize', icon: Minus, label: ru ? 'Свернуть окно диаграммы' : 'Minimize diagram window',
+      run: () => {
+        const state = store.getState();
+        const next = state.openWindows.filter(w => !w.minimized && w.diagramId !== diagramId)
+          .sort((a, b) => b.zIndex - a.zIndex)[0];
+        state.minimizeWindow(diagramId);
+        if (next) state.focusWindow(next.diagramId);
+      },
+    },
+    {
+      key: maximized ? 'restore' : 'maximize', icon: maximized ? Copy : Square,
+      label: maximized
+        ? (ru ? 'Восстановить окно диаграммы' : 'Restore diagram window')
+        : (ru ? 'Развернуть окно диаграммы' : 'Maximize diagram window'),
+      run: () => maximized ? store.getState().restoreWindow(diagramId) : store.getState().maximizeWindow(diagramId),
+    },
+    {
+      key: 'close', icon: X, label: ru ? 'Закрыть окно диаграммы' : 'Close diagram window',
+      run: () => store.getState().closeWindow(diagramId),
+    },
+  ];
+  return (
+    <div className="flex shrink-0 items-center gap-px px-[2px]"
+      onPointerDown={event => event.stopPropagation()}
+      onDoubleClick={event => event.stopPropagation()}>
+      {controls.map(({ key, icon: Icon, label, run }) => (
+        <button key={key} type="button" aria-label={label} title={label} data-testid={`mdi-${key}-${diagramId}`}
+          disabled={key === 'close' && !canClose} onClick={run}
+          className="bpwin-btn flex items-center justify-center disabled:opacity-50"
+          style={{ width: 17, height: 15, padding: 0, color: 'black' }}>
+          <Icon aria-hidden="true" size={11} strokeWidth={3} />
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function MdiWorkspace() {
   const { store } = useWorkbenchRuntime();
@@ -37,7 +80,7 @@ export function MdiWorkspace() {
   return (
     <div
       data-testid="mdi-workspace"
-      className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#808080] relative overflow-hidden"
+      className="flex-1 flex flex-col min-w-0 min-h-0 bg-[var(--bpwin-mdi-bg)] relative overflow-hidden"
     >
       {/* MDI Desktop Area */}
       <div className="flex-1 relative overflow-hidden">
@@ -77,6 +120,7 @@ export function MdiWorkspace() {
               className="absolute bpwin-raised flex flex-col shadow-lg"
             >
               <div
+                onDoubleClick={() => store.getState().maximizeWindow(win.diagramId)}
                 onPointerDown={(ev) => {
                   ev.stopPropagation();
                   store.getState().focusWindow(win.diagramId);
@@ -110,42 +154,7 @@ export function MdiWorkspace() {
                 }`}
               >
                 <span className="truncate">{title}</span>
-                <div className="flex items-center gap-0.5">
-                  <button
-                    type="button"
-                    aria-label="Minimize"
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      store.getState().minimizeWindow(win.diagramId);
-                    }}
-                    className="bpwin-btn w-4 h-4 flex items-center justify-center text-slate-900"
-                  >
-                    <Minimize2 className="w-2.5 h-2.5" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Maximize"
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      store.getState().maximizeWindow(win.diagramId);
-                    }}
-                    className="bpwin-btn w-4 h-4 flex items-center justify-center text-slate-900"
-                  >
-                    <Maximize2 className="w-2.5 h-2.5" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Close"
-                    disabled={openWindows.length <= 1}
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      store.getState().closeWindow(win.diagramId);
-                    }}
-                    className="bpwin-btn w-4 h-4 flex items-center justify-center text-slate-900"
-                  >
-                    <X className="w-2.5 h-2.5" />
-                  </button>
-                </div>
+                <DiagramWindowButtons diagramId={win.diagramId} maximized={false} />
               </div>
               <div className="flex-1 bpwin-sunken m-0.5 overflow-hidden bg-white">
                 <BpwinDiagramCanvas diagramId={win.diagramId} />
@@ -240,55 +249,16 @@ export function MdiWorkspace() {
         })}
       </div>
 
-      {/* Bottom MDI Window Tab Strip */}
-      <div className="bg-[#D4D0C8] border-t border-white px-1 py-0.5 flex items-center gap-1 overflow-x-auto select-none">
-        {openWindows.map((win) => {
-          const diag = diagMap.get(win.diagramId);
-          if (!diag) return null;
-          const isActive = win.diagramId === activeWindowId;
-          const code = codes.diagramCodes[win.diagramId] ?? '';
-          return (
-            <div
-              key={win.diagramId}
-              className={`flex items-center gap-1 px-2 py-0.5 text-[11px] border cursor-pointer ${
-                isActive ? 'bpwin-btn font-semibold bg-white' : 'bpwin-btn text-slate-700'
-              }`}
-              data-active={isActive}
-              onClick={() => store.getState().focusWindow(win.diagramId)}
-            >
-              <span className="bpwin-mono text-[10px]">{code}</span>
-              <span className="max-w-[140px] truncate">{diag.title}</span>
-              {win.minimized && <span className="text-[9px] text-amber-800">[_]</span>}
-              {openWindows.length > 1 && (
-                <button
-                  type="button"
-                  onClick={(ev) => {
-                    ev.stopPropagation();
-                    store.getState().closeWindow(win.diagramId);
-                  }}
-                  className="ml-1 hover:text-red-700"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-          );
-        })}
-
-        {isMaximizedView && activeWin && (
-          <div className="ml-auto flex items-center gap-1">
-            <button
-              type="button"
-              title="Restore Windowed MDI"
-              onClick={() => store.getState().restoreWindow(activeWin.diagramId)}
-              className="bpwin-btn px-1.5 py-0.5 text-[10px] flex items-center gap-1"
-            >
-              <Square className="w-2.5 h-2.5" />
-              <span>MDI</span>
+      {openWindows.some(win => win.minimized) && !isMaximizedView && (
+        <div className="flex gap-1 overflow-x-auto p-1">
+          {openWindows.filter(win => win.minimized).map(win => (
+            <button key={win.diagramId} type="button" className="bpwin-btn max-w-[180px] truncate px-2 py-1"
+              onClick={() => store.getState().restoreWindow(win.diagramId)}>
+              {codes.diagramCodes[win.diagramId]} {diagMap.get(win.diagramId)?.title}
             </button>
-          </div>
-        )}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

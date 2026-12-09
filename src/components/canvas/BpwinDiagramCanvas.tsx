@@ -5,16 +5,19 @@ import {
   Background,
   BackgroundVariant,
   ConnectionMode,
-  Controls,
   ReactFlow,
   ReactFlowProvider,
+  SelectionMode,
   useReactFlow,
+  useUpdateNodeInternals,
   type Connection,
   type EdgeTypes,
+  type NodeChange,
   type NodeMouseHandler,
   type NodeTypes,
   type OnMoveEnd,
   type OnNodeDrag,
+  type OnNodesChange,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { computeAbcRollup } from '../../core/engine/abc-rollup';
@@ -23,6 +26,7 @@ import {
   KIT_DIAGRAM_RECT,
   KIT_PAGE_HEIGHT,
   KIT_PAGE_WIDTH,
+  KIT_SIDE_MARGIN,
 } from '../../core/layout/kit-frame';
 import { computeNodeTreeEntries, defaultNodeSize } from '../../core/layout/placement';
 import { computeCrossingHops, routeDiagramRelations } from '../../core/layout/router';
@@ -48,9 +52,14 @@ import type { Point, Rect, Side } from '../../core/schema/common/primitives';
 import { deriveDisplayCodes } from '../../core/schema/process/display-codes';
 import type { Boundary, Endpoint, Node, Relation } from '../../core/schema/process/diagram';
 import { formatEditError } from '../../i18n/catalog';
+import type { ActivityPropertyTab, ArrowPropertyTab } from '../../store/workbench-store';
 import { useWorkbenchRuntime, useWorkbenchSelector } from '../bpwin/WorkbenchContext';
 import { ArrowDrawOverlay } from './ArrowDrawOverlay';
 import { findArrowSnapTarget, type SnapTarget } from './arrow-snap';
+import { CanvasContextMenu, type CanvasMenuCommand } from './CanvasContextMenu';
+import { CanvasInteractionContext, type CanvasInteractionCallbacks } from './CanvasInteractionContext';
+import { CANVAS_SCROLLBAR_SIZE, CanvasScrollbars } from './CanvasScrollbars';
+import styles from './canvas.module.css';
 import { BpwinEdgeView, type BpwinFlowEdge } from './edges/BpwinEdge';
 import { KitFrameOverlay } from './KitFrameOverlay';
 import { BpwinNodeView, type BpwinFlowNode } from './nodes/BpwinNodes';
@@ -64,6 +73,9 @@ const edgeTypes: EdgeTypes = {
   bpwinEdge: BpwinEdgeView,
 };
 
+type MenuTarget = { nodeId: NodeId } | { relationId: RelationId } | { boundaryId: BoundaryId };
+type DiagramMenu = { point: Point; target: MenuTarget | null; invoker: HTMLElement | SVGElement | null };
+
 function parseSideFromHandle(handleId: string | null | undefined, fallback: Side): Side {
   if (!handleId) return fallback;
   const part = handleId.split('-')[0];
@@ -71,6 +83,33 @@ function parseSideFromHandle(handleId: string | null | undefined, fallback: Side
     return part;
   }
   return fallback;
+}
+
+function clampBoundaryPoint(side: Side, pt: Point): Point {
+  const x = Math.round(pt.x);
+  const y = Math.round(pt.y);
+  switch (side) {
+    case 'left':
+      return {
+        x: KIT_DIAGRAM_RECT.x,
+        y: Math.min(Math.max(y, KIT_DIAGRAM_RECT.y + 20), KIT_DIAGRAM_RECT.y + KIT_DIAGRAM_RECT.height - 20),
+      };
+    case 'right':
+      return {
+        x: KIT_DIAGRAM_RECT.x + KIT_DIAGRAM_RECT.width,
+        y: Math.min(Math.max(y, KIT_DIAGRAM_RECT.y + 20), KIT_DIAGRAM_RECT.y + KIT_DIAGRAM_RECT.height - 20),
+      };
+    case 'top':
+      return {
+        x: Math.min(Math.max(x, KIT_DIAGRAM_RECT.x + 20), KIT_DIAGRAM_RECT.x + KIT_DIAGRAM_RECT.width - 20),
+        y: KIT_DIAGRAM_RECT.y,
+      };
+    case 'bottom':
+      return {
+        x: Math.min(Math.max(x, KIT_DIAGRAM_RECT.x + 20), KIT_DIAGRAM_RECT.x + KIT_DIAGRAM_RECT.width - 20),
+        y: KIT_DIAGRAM_RECT.y + KIT_DIAGRAM_RECT.height,
+      };
+  }
 }
 
 interface CanvasInnerProps {
@@ -95,8 +134,15 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
   const focusRequest = useWorkbenchSelector((s) => s.focusRequest);
 
   const rf = useReactFlow();
+  const updateNodeInternals = useUpdateNodeInternals();
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const fittedViewport = useRef<{ x: number; y: number; zoom: number } | null>(null);
   const dragStartClientRef = useRef<{ x: number; y: number } | null>(null);
+  const isMarqueeRef = useRef(false);
+  const marqueeSelectedRef = useRef<Set<string>>(new Set());
+  const [liveNodeBounds, setLiveNodeBounds] = useState<Record<NodeId, Rect> | null>(null);
+  const [liveAnchors, setLiveAnchors] = useState<Record<BoundaryId | VertexId, Point> | null>(null);
+  const [spacePanning, setSpacePanning] = useState(false);
   const [cursorFlow, setCursorFlow] = useState<Point | null>(null);
   const [hoverSnap, setHoverSnap] = useState<SnapTarget | null>(null);
   const [pendingStartState, setPendingStartState] = useState<{
@@ -112,11 +158,8 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
     screenPos: Point;
     value: string;
   } | null>(null);
-  const [contextMenu, setContextMenu] = useState<{
-    x: number;
-    y: number;
-    target: { nodeId: NodeId } | { relationId: RelationId } | { boundaryId: BoundaryId } | null;
-  } | null>(null);
+  const [contextMenu, setContextMenu] = useState<DiagramMenu | null>(null);
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
 
   const model = doc.models[0];
   const diagram = model.diagrams.find((d) => d.id === diagramId);
@@ -173,13 +216,29 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
     return { errs, warns };
   }, [diagramId, validationState]);
 
+  const effectivePresentation = useMemo(() => {
+    if (!liveNodeBounds && !liveAnchors) return doc.presentation;
+    const nextNodes = { ...doc.presentation.nodes };
+    if (liveNodeBounds) {
+      for (const [id, rect] of Object.entries(liveNodeBounds) as [NodeId, Rect][]) {
+        const prev = nextNodes[id];
+        nextNodes[id] = { bounds: rect, pinned: prev?.pinned ?? false };
+      }
+    }
+    return {
+      ...doc.presentation,
+      nodes: nextNodes,
+      anchors: liveAnchors ? { ...doc.presentation.anchors, ...liveAnchors } : doc.presentation.anchors,
+    };
+  }, [doc.presentation, liveAnchors, liveNodeBounds]);
+
   const routes = useMemo(() => {
     if (!diagram) return {};
-    if (cachedRoutes && cachedRoutes.revision === doc.revision) {
+    if (!liveNodeBounds && !liveAnchors && cachedRoutes && cachedRoutes.revision === doc.revision) {
       return cachedRoutes.routes;
     }
-    return routeDiagramRelations(diagram, doc.presentation);
-  }, [cachedRoutes, diagram, doc.presentation, doc.revision]);
+    return routeDiagramRelations(diagram, effectivePresentation);
+  }, [cachedRoutes, diagram, doc.revision, effectivePresentation, liveAnchors, liveNodeBounds]);
 
   const crossingHops = useMemo(() => computeCrossingHops(routes), [routes]);
   const abcRollup = useMemo(
@@ -269,11 +328,13 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
     }
 
     const nodes: BpwinFlowNode[] = [];
+    let activityOrdinal = diagram.id === model.root ? 0 : 1;
 
     for (const n of diagram.nodes) {
-      const bounds = doc.presentation.nodes[n.id]?.bounds;
+      const localNumber = n.kind === 'activity' ? String(activityOrdinal++) : undefined;
+      const bounds = effectivePresentation.nodes[n.id]?.bounds;
       if (!bounds) continue;
-      const st = doc.presentation.styles[n.id];
+      const st = effectivePresentation.styles[n.id];
       const label =
         n.kind === 'external' || n.kind === 'store'
           ? conceptNames.get(n.concept) ?? ''
@@ -296,6 +357,7 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
           entityKind: n.kind,
           label,
           code: codes.nodeCodes[n.id] ?? '',
+          localNumber,
           subLabel: n.kind === 'uow' ? n.context : undefined,
           decomposed: decompByNode.has(n.id),
           duplicate: Boolean(codes.duplicateConceptNodes[n.id]),
@@ -328,7 +390,7 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
     // Add Branch/Join vertices
     for (const net of diagram.networks) {
       for (const v of net.vertices) {
-        const pt = doc.presentation.anchors[v.id];
+        const pt = effectivePresentation.anchors[v.id];
         if (!pt) continue;
         nodes.push({
           id: v.id,
@@ -351,7 +413,7 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
 
     // Add Boundary anchors
     for (const b of diagram.boundaries) {
-      const pt = doc.presentation.anchors[b.id];
+      const pt = effectivePresentation.anchors[b.id];
       if (!pt) continue;
       nodes.push({
         id: b.id,
@@ -390,8 +452,8 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
           ? conceptNames.get(rel.concept) ?? ''
           : rel.label;
       const routeRes = routes[rel.id];
-      const relPres = doc.presentation.relations[rel.id];
-      const st = doc.presentation.styles[rel.id];
+      const relPres = effectivePresentation.relations[rel.id];
+      const st = effectivePresentation.styles[rel.id];
 
       return {
         id: rel.id,
@@ -433,10 +495,7 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
     diagIssues,
     diagram,
     diagramId,
-    doc.presentation.anchors,
-    doc.presentation.nodes,
-    doc.presentation.relations,
-    doc.presentation.styles,
+    effectivePresentation,
     inlineEditingNodeId,
     model,
     roleMap,
@@ -447,26 +506,89 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
     showSquiggles,
   ]);
 
-  // Fit full KIT page frame when diagram opens or switches notation
+  const syncActiveZoom = useCallback(() => {
+    const zoomPercent = Math.round(rf.getZoom() * 100);
+    const current = store.getState();
+    if (current.activeWindowId === diagramId && current.zoomPercent !== zoomPercent) {
+      current.setZoomPercent(zoomPercent);
+    }
+  }, [diagramId, rf, store]);
+
+  const fitPage = useCallback(() => {
+    const pane = wrapperRef.current;
+    if (!pane || !diagramNotation || diagramNotation === 'TEXT_ONLY') return;
+    if (diagramNotation === 'NODE_TREE') {
+      void rf.fitView({ padding: 0.08 }).then(syncActiveZoom);
+      return;
+    }
+    // Leave room for boundary labels while aligning the page to the upper left.
+    const zoom = Math.max(0.25, Math.min(2,
+      (pane.clientWidth - CANVAS_SCROLLBAR_SIZE) / KIT_PAGE_WIDTH,
+      (pane.clientHeight - CANVAS_SCROLLBAR_SIZE) / KIT_PAGE_HEIGHT,
+    ));
+    const viewport = { x: -Math.max(0, KIT_SIDE_MARGIN * zoom - 12), y: 0, zoom };
+    fittedViewport.current = viewport;
+    void rf.setViewport(viewport).then(syncActiveZoom);
+  }, [diagramNotation, rf, syncActiveZoom]);
+
   useEffect(() => {
-    if (!diagramNotation || diagramNotation === 'TEXT_ONLY') return;
-    const raf = requestAnimationFrame(() => {
-      if (diagramNotation === 'NODE_TREE') {
-        void rf.fitView({ padding: 0.08 });
-      } else {
-        void rf.fitBounds(
-          { x: 0, y: 0, width: KIT_PAGE_WIDTH, height: KIT_PAGE_HEIGHT },
-          { padding: 0.04 },
-        );
+    const raf = requestAnimationFrame(fitPage);
+    const pane = wrapperRef.current;
+    const observer = new ResizeObserver(() => {
+      const fitted = fittedViewport.current;
+      if (!fitted) return;
+      const current = rf.getViewport();
+      if (Math.abs(current.zoom - fitted.zoom) < 0.0001 &&
+          Math.abs(current.x - fitted.x) < 1 && Math.abs(current.y - fitted.y) < 1) {
+        fitPage();
       }
     });
-    return () => cancelAnimationFrame(raf);
-  }, [diagramId, diagramNotation, rf]);
+    if (pane) observer.observe(pane);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      fittedViewport.current = null;
+    };
+  }, [diagramId, fitPage, rf]);
 
-  // Escape key behavior in Arrow mode
+  // Space-hold temporary Hand (pan) tool & Escape key behavior
+  useEffect(() => {
+    const onSpaceDown = (ev: KeyboardEvent) => {
+      if (ev.code !== 'Space' || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const state = store.getState();
+      if (state.activeWindowId !== diagramId || state.activeDialog || state.inlineEditingNodeId) return;
+      const target = ev.target as HTMLElement | null;
+      if (
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT' ||
+        target?.tagName === 'BUTTON' ||
+        target?.isContentEditable ||
+        target?.closest('[role="menu"], [role="menubar"], [role="tree"], [role="tablist"]')
+      ) {
+        return;
+      }
+      ev.preventDefault();
+      setSpacePanning(true);
+    };
+    const onSpaceUp = (ev: KeyboardEvent) => {
+      if (ev.code === 'Space') setSpacePanning(false);
+    };
+    const onWindowBlur = () => setSpacePanning(false);
+    window.addEventListener('keydown', onSpaceDown);
+    window.addEventListener('keyup', onSpaceUp);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', onSpaceDown);
+      window.removeEventListener('keyup', onSpaceUp);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, [diagramId, store]);
+
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.key !== 'Escape') return;
+      const state = store.getState();
+      if (ev.key !== 'Escape' || ev.defaultPrevented || state.activeWindowId !== diagramId || state.activeDialog) return;
       if (activeInlineRename) {
         setInlineArrowRename(null);
         return;
@@ -478,11 +600,15 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
       }
       if (isArrowDrawTool || activeTool !== 'select') {
         store.getState().setActiveTool('select');
+        return;
+      }
+      if (state.selection?.diagramId === diagramId && state.selection.ids.length > 0) {
+        store.getState().setSelection(diagramId, []);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeInlineRename, activeTool, isArrowDrawTool, pendingStart, store]);
+  }, [activeInlineRename, activeTool, diagramId, isArrowDrawTool, pendingStart, store]);
 
   // Center on diagnostic subject when focusRequest fires
   useEffect(() => {
@@ -500,7 +626,7 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
   const handlePaneClick = useCallback(
     (ev: React.MouseEvent) => {
       setContextMenu(null);
-      if (!diagram) return;
+      if (!diagram || spacePanning) return;
       if (activeTool === 'select' || activeTool === 'borderArrow') {
         store.getState().setSelection(diagramId, []);
         return;
@@ -636,7 +762,7 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
       store.getState().setSelection(diagramId, [asEntityId(newNodeId)]);
       store.getState().setActiveTool('select');
     },
-    [activeTool, diagram, diagramId, doc.presentation.nodes, ids, locale, rf, store],
+    [activeTool, diagram, diagramId, doc.presentation.nodes, ids, locale, rf, spacePanning, store],
   );
 
   const handleConnect = useCallback(
@@ -1040,61 +1166,191 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
     [activeTool, conceptNames, diagram, diagramId, ids, locale, model.root, rf, store],
   );
 
-  const handleNodeDragStop: OnNodeDrag<BpwinFlowNode> = useCallback(
-    (_ev, node) => {
-      if (!diagram || diagram.notation === 'NODE_TREE') return;
-      if (node.data.entityKind === 'boundary' || node.data.entityKind === 'vertex') {
-        const id = node.id as BoundaryId | VertexId;
-        const offsetX = node.data.entityKind === 'boundary' ? 12 : 6;
-        const offsetY = node.data.entityKind === 'boundary' ? 9 : 6;
+  const applyLiveDraggedNodes = useCallback(
+    (dragged: BpwinFlowNode[]) => {
+      if (!diagram || diagram.notation === 'NODE_TREE' || dragged.length === 0) return;
+      const nextNodes: Record<NodeId, Rect> = {};
+      const nextAnchors: Record<BoundaryId | VertexId, Point> = {};
+      let hasNodes = false;
+      let hasAnchors = false;
+
+      for (const item of dragged) {
+        if (item.data.entityKind === 'boundary') {
+          const bId = item.id as BoundaryId;
+          const side = item.data.boundarySide ?? 'left';
+          nextAnchors[bId] = clampBoundaryPoint(side, {
+            x: item.position.x + 12,
+            y: item.position.y + 9,
+          });
+          hasAnchors = true;
+        } else if (item.data.entityKind === 'vertex') {
+          const vId = item.id as VertexId;
+          nextAnchors[vId] = {
+            x: Math.round(item.position.x + 6),
+            y: Math.round(item.position.y + 6),
+          };
+          hasAnchors = true;
+        } else {
+          const nId = item.id as NodeId;
+          const prevBounds = doc.presentation.nodes[nId]?.bounds;
+          if (!prevBounds) continue;
+          nextNodes[nId] = {
+            x: Math.round(item.position.x),
+            y: Math.round(item.position.y),
+            width: Math.round(item.width ?? prevBounds.width),
+            height: Math.round(item.height ?? prevBounds.height),
+          };
+          hasNodes = true;
+        }
+      }
+
+      if (hasNodes) {
+        setLiveNodeBounds((prev) => ({ ...(prev ?? {}), ...nextNodes }));
+      }
+      if (hasAnchors) {
+        setLiveAnchors((prev) => ({ ...(prev ?? {}), ...nextAnchors }));
+      }
+    },
+    [diagram, doc.presentation.nodes],
+  );
+
+  const commitDraggedNodes = useCallback(
+    (dragged: BpwinFlowNode[]) => {
+      setLiveNodeBounds(null);
+      setLiveAnchors(null);
+      if (!diagram || diagram.notation === 'NODE_TREE' || dragged.length === 0) return;
+
+      const nodeBounds: Record<NodeId, Rect> = {};
+      const anchors: Record<BoundaryId | VertexId, Point> = {};
+      let nodeCount = 0;
+      let anchorCount = 0;
+
+      for (const item of dragged) {
+        if (item.data.entityKind === 'boundary') {
+          const bId = item.id as BoundaryId;
+          const side = item.data.boundarySide ?? 'left';
+          anchors[bId] = clampBoundaryPoint(side, {
+            x: item.position.x + 12,
+            y: item.position.y + 9,
+          });
+          anchorCount += 1;
+        } else if (item.data.entityKind === 'vertex') {
+          const vId = item.id as VertexId;
+          anchors[vId] = {
+            x: Math.round(item.position.x + 6),
+            y: Math.round(item.position.y + 6),
+          };
+          anchorCount += 1;
+        } else {
+          const nId = item.id as NodeId;
+          const prevBounds = doc.presentation.nodes[nId]?.bounds;
+          if (!prevBounds) continue;
+          nodeBounds[nId] = {
+            x: Math.round(item.position.x),
+            y: Math.round(item.position.y),
+            width: Math.round(item.width ?? prevBounds.width),
+            height: Math.round(item.height ?? prevBounds.height),
+          };
+          nodeCount += 1;
+        }
+      }
+
+      if (anchorCount > 0) {
         store.getState().dispatchCommand({
           kind: 'moveAnchors',
           diagram: diagramId,
-          anchors: {
-            [id]: {
-              x: Math.round(node.position.x + offsetX),
-              y: Math.round(node.position.y + offsetY),
-            },
-          },
+          anchors,
         });
-        return;
       }
 
-      const prevBounds = doc.presentation.nodes[node.id as NodeId]?.bounds;
-      if (!prevBounds) return;
-      const nextRect: Rect = {
-        x: Math.round(node.position.x),
-        y: Math.round(node.position.y),
-        width: Math.round(node.width ?? prevBounds.width),
-        height: Math.round(node.height ?? prevBounds.height),
-      };
-      store.getState().dispatchCommand({
-        kind: 'moveNodes',
-        diagram: diagramId,
-        bounds: { [node.id as NodeId]: nextRect },
-        pinMoved: true,
-      });
+      if (nodeCount > 0) {
+        store.getState().dispatchCommand({
+          kind: 'moveNodes',
+          diagram: diagramId,
+          bounds: nodeBounds,
+          pinMoved: true,
+        });
 
-      // Auto-assign roleId when dropped inside a Swim Lane
-      if (diagram.swimLaneRoleIds && diagram.swimLaneRoleIds.length > 0) {
-        const centerY = nextRect.y + nextRect.height / 2;
-        const laneH = KIT_DIAGRAM_RECT.height / diagram.swimLaneRoleIds.length;
-        const laneIdx = Math.min(
-          diagram.swimLaneRoleIds.length - 1,
-          Math.max(0, Math.floor((centerY - KIT_DIAGRAM_RECT.y) / laneH)),
-        );
-        const targetRoleId = diagram.swimLaneRoleIds[laneIdx];
-        if (targetRoleId) {
-          store.getState().dispatchCommand({
-            kind: 'updateNodeRole',
-            diagram: diagramId,
-            node: node.id as NodeId,
-            roleId: targetRoleId,
-          });
+        // Auto-assign roleId when dropped inside a Swim Lane
+        if (diagram.swimLaneRoleIds && diagram.swimLaneRoleIds.length > 0) {
+          const laneH = KIT_DIAGRAM_RECT.height / diagram.swimLaneRoleIds.length;
+          for (const [nId, nextRect] of Object.entries(nodeBounds) as [NodeId, Rect][]) {
+            const centerY = nextRect.y + nextRect.height / 2;
+            const laneIdx = Math.min(
+              diagram.swimLaneRoleIds.length - 1,
+              Math.max(0, Math.floor((centerY - KIT_DIAGRAM_RECT.y) / laneH)),
+            );
+            const targetRoleId = diagram.swimLaneRoleIds[laneIdx];
+            const domainNode = diagram.nodes.find((dn) => dn.id === nId);
+            const prevRoleId = domainNode && 'roleId' in domainNode ? domainNode.roleId : undefined;
+            if (targetRoleId && targetRoleId !== prevRoleId) {
+              store.getState().dispatchCommand({
+                kind: 'updateNodeRole',
+                diagram: diagramId,
+                node: nId,
+                roleId: targetRoleId,
+              });
+            }
+          }
         }
       }
     },
     [diagram, diagramId, doc.presentation.nodes, store],
+  );
+
+  const handleNodeDrag: OnNodeDrag<BpwinFlowNode> = useCallback(
+    (_ev, node, draggedNodes) => {
+      applyLiveDraggedNodes(draggedNodes.length > 0 ? draggedNodes : [node]);
+    },
+    [applyLiveDraggedNodes],
+  );
+
+  const handleNodeDragStop: OnNodeDrag<BpwinFlowNode> = useCallback(
+    (_ev, node, draggedNodes) => {
+      commitDraggedNodes(draggedNodes.length > 0 ? draggedNodes : [node]);
+    },
+    [commitDraggedNodes],
+  );
+
+  const handleSelectionDrag = useCallback(
+    (_ev: React.MouseEvent, draggedNodes: BpwinFlowNode[]) => {
+      applyLiveDraggedNodes(draggedNodes);
+    },
+    [applyLiveDraggedNodes],
+  );
+
+  const handleSelectionDragStop = useCallback(
+    (_ev: React.MouseEvent, draggedNodes: BpwinFlowNode[]) => {
+      commitDraggedNodes(draggedNodes);
+    },
+    [commitDraggedNodes],
+  );
+
+  const handleNodesChange: OnNodesChange<BpwinFlowNode> = useCallback((changes) => {
+    if (!isMarqueeRef.current) return;
+    for (const ch of changes.getByType('select') as Extract<NodeChange<BpwinFlowNode>, { type: 'select' }>[]) {
+      if (ch.selected) marqueeSelectedRef.current.add(ch.id);
+      else marqueeSelectedRef.current.delete(ch.id);
+    }
+  }, []);
+
+  const interactionCallbacks: CanvasInteractionCallbacks = useMemo(
+    () => ({
+      onNodeResize: (nodeId, rect) => {
+        setLiveNodeBounds((prev) => ({ ...(prev ?? {}), [nodeId]: rect }));
+      },
+      onNodeResizeEnd: (nodeId, rect) => {
+        setLiveNodeBounds(null);
+        store.getState().dispatchCommand({
+          kind: 'moveNodes',
+          diagram: diagramId,
+          bounds: { [nodeId]: rect },
+          pinMoved: true,
+        });
+        updateNodeInternals(nodeId);
+      },
+    }),
+    [diagramId, store, updateNodeInternals],
   );
 
   const handleNodeDoubleClick: NodeMouseHandler<BpwinFlowNode> = useCallback(
@@ -1170,12 +1426,40 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
     [diagramId, doc.presentation.pages, store],
   );
 
+  // Each MDI window owns its viewport. Only the active window drives the scale control.
+  useEffect(() => store.subscribe((next, previous) => {
+    if (next.activeWindowId !== diagramId) return;
+    if (next.fitPageSequence !== previous.fitPageSequence) fitPage();
+    const current = Math.round(rf.getZoom() * 100);
+    if (previous.activeWindowId !== diagramId) {
+      store.getState().setZoomPercent(current);
+    } else if (next.zoomPercent !== previous.zoomPercent && next.zoomPercent !== current) {
+      void rf.zoomTo(next.zoomPercent / 100);
+    }
+  }), [diagramId, fitPage, rf, store]);
+
   const handleMoveEnd: OnMoveEnd = useCallback(
     (_ev, viewport) => {
-      store.getState().setZoomPercent(Math.round(viewport.zoom * 100));
+      if (store.getState().activeWindowId === diagramId) {
+        store.getState().setZoomPercent(Math.round(viewport.zoom * 100));
+      }
     },
-    [store],
+    [diagramId, store],
   );
+
+  const scrollBounds = useMemo(() => {
+    let left = 0;
+    let top = 0;
+    let right = KIT_PAGE_WIDTH;
+    let bottom = KIT_PAGE_HEIGHT;
+    for (const node of flowNodes) {
+      left = Math.min(left, node.position.x);
+      top = Math.min(top, node.position.y);
+      right = Math.max(right, node.position.x + (node.width ?? 0));
+      bottom = Math.max(bottom, node.position.y + (node.height ?? 0));
+    }
+    return { x: left, y: top, width: right - left, height: bottom - top };
+  }, [flowNodes]);
 
   if (!diagram) return null;
 
@@ -1231,7 +1515,7 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
   };
 
   const handleWrapperMouseDownCapture = (ev: React.MouseEvent<HTMLDivElement>) => {
-    if (!isArrowDrawTool || diagram.notation === 'NODE_TREE' || ev.button !== 0) return;
+    if (spacePanning || !isArrowDrawTool || diagram.notation === 'NODE_TREE' || ev.button !== 0) return;
     const targetEl = ev.target as HTMLElement | null;
     if (
       targetEl?.closest('[data-testid="inline-arrow-rename"]') ||
@@ -1269,7 +1553,7 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
   };
 
   const handleWrapperMouseUpCapture = (ev: React.MouseEvent<HTMLDivElement>) => {
-    if (!isArrowDrawTool || !pendingStart || !dragStartClientRef.current) return;
+    if (spacePanning || !isArrowDrawTool || !pendingStart || !dragStartClientRef.current) return;
     const dist = Math.hypot(
       ev.clientX - dragStartClientRef.current.x,
       ev.clientY - dragStartClientRef.current.y,
@@ -1316,11 +1600,131 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
     setInlineArrowRename(null);
   };
 
+  const targetFromElement = (element: Element): MenuTarget | null => {
+    const edge = element.closest('[data-canvas-relation], .react-flow__edge[data-id]');
+    const relationId = relationIdSchema.safeParse(edge?.getAttribute('data-canvas-relation') ?? edge?.getAttribute('data-id'));
+    if (relationId.success && diagram.relations.some((relation) => relation.id === relationId.data)) {
+      return { relationId: relationId.data };
+    }
+
+    const id = element.closest('.react-flow__node[data-id]')?.getAttribute('data-id');
+    const nodeId = nodeIdSchema.safeParse(id);
+    if (nodeId.success && diagram.nodes.some((node) => node.id === nodeId.data)) {
+      return { nodeId: nodeId.data };
+    }
+    const boundaryId = boundaryIdSchema.safeParse(id);
+    if (boundaryId.success && diagram.boundaries.some((boundary) => boundary.id === boundaryId.data)) {
+      return { boundaryId: boundaryId.data };
+    }
+    return null;
+  };
+
+  const openContextMenu = (point: Point, from: Element) => {
+    const target = targetFromElement(from);
+    if (target) {
+      const id = 'nodeId' in target ? target.nodeId
+        : 'boundaryId' in target ? target.boundaryId : target.relationId;
+      store.getState().setSelection(diagramId, [asEntityId(id)]);
+    }
+    const owner = from.closest('.react-flow__node, .react-flow__edge');
+    const invoker = owner instanceof HTMLElement || owner instanceof SVGElement
+      ? owner
+      : wrapperRef.current;
+    setContextMenu({ point, target, invoker });
+  };
+
+  const selectEntity = (entityId: EntityId, extend: boolean) => {
+    const previous = store.getState().selection;
+    const selected = extend && previous?.diagramId === diagramId ? previous.ids : [];
+    store.getState().setSelection(
+      diagramId,
+      selected.includes(entityId) ? selected.filter((item) => item !== entityId) : [...selected, entityId],
+    );
+  };
+
+  const isRu = locale === 'ru';
+  const menuCommands: (CanvasMenuCommand | 'separator')[] = [];
+  const target = contextMenu?.target;
+  const addCommand = (id: string, ru: string, en: string, run: () => void, checked?: boolean) => {
+    menuCommands.push({ id, label: isRu ? ru : en, run, checked });
+  };
+  const dispatch = store.getState().dispatchCommand;
+  const openDialog = store.getState().setActiveDialog;
+
+  if (contextMenu && target && 'nodeId' in target) {
+    const { nodeId } = target;
+    const node = diagram.nodes.find((item) => item.id === nodeId);
+    const work = node?.kind === 'activity' || node?.kind === 'process' || node?.kind === 'uow';
+    const properties = (initialTab?: ActivityPropertyTab) => () =>
+      openDialog({ kind: 'nodeProps', diagramId, nodeId, initialTab });
+    addCommand('name', 'Имя…', 'Name…', properties());
+    if (work) addCommand('definition', 'Определение и примечание…', 'Definition/Note…', properties());
+    addCommand('font', 'Шрифт…', 'Font…', properties('style'));
+    addCommand('color', 'Цвет…', 'Color…', properties('style'));
+    if (work) {
+      addCommand('costs', 'Затраты…', 'Costs…', properties('abc'));
+      addCommand('usage', 'Использование данных…', 'Data Usage…', properties('crud'));
+      addCommand('udp', 'UDP…', 'UDP…', properties('udp'));
+      if (model.roles?.length) addCommand('roles', 'Роли…', 'Roles…', properties());
+      if (node?.kind === 'uow') addCommand('uow', 'Описание UOW…', 'UOW…', properties('elab'));
+      menuCommands.push('separator');
+      const childId = decompByNode.get(nodeId);
+      if (childId) {
+        addCommand('open-child', 'Перейти на дочернюю диаграмму', 'Go to Child Diagram',
+          () => store.getState().openDiagramWindow(childId));
+        addCommand('split-model', 'Разделить модель…', 'Split Model…', () => openDialog({ kind: 'splitMerge' }));
+      } else {
+        addCommand('decompose', 'Декомпозировать…', 'Decompose…', () => openDialog({ kind: 'decompose', nodeId }));
+      }
+      addCommand('merge-model', 'Объединить модели…', 'Merge Model…', () => openDialog({ kind: 'splitMerge' }));
+    }
+    menuCommands.push('separator');
+    addCommand('delete', 'Удалить', 'Delete', () =>
+      dispatch({ kind: 'deleteSelection', diagram: diagramId, targets: [{ node: nodeId }], descendants: 'cascade' }));
+  } else if (contextMenu && target && 'boundaryId' in target) {
+    const { boundaryId } = target;
+    const boundary = diagram.boundaries.find((item) => item.id === boundaryId);
+    addCommand('tunnel', 'Туннель', 'Tunnel', () =>
+      dispatch({ kind: 'setTunnel', diagram: diagramId, target: { boundary: boundaryId }, tunneled: !boundary?.tunnelAbove }),
+    Boolean(boundary?.tunnelAbove));
+    addCommand('delete', 'Удалить границу', 'Delete Boundary', () =>
+      dispatch({ kind: 'deleteSelection', diagram: diagramId, targets: [{ boundary: boundaryId }], descendants: 'cascade' }));
+  } else if (contextMenu && target && 'relationId' in target) {
+    const { relationId } = target;
+    const relation = diagram.relations.find((item) => item.id === relationId);
+    const isFlow = relation?.kind === 'segment' || relation?.kind === 'dataFlow';
+    const properties = (initialTab?: ArrowPropertyTab) => () =>
+      openDialog({ kind: 'relationProps', diagramId, relationId, initialTab });
+    addCommand('name', 'Имя…', 'Name…', properties());
+    if (isFlow) {
+      addCommand('style', 'Стиль…', 'Style…', properties());
+      addCommand('udp', 'UDP…', 'UDP…', properties('udp'));
+      addCommand('arrow-data', 'Данные стрелки…', 'Arrow Data…', properties('entities'));
+    }
+    menuCommands.push('separator');
+    const showSquiggle = Boolean(doc.presentation.relations[relationId]?.showSquiggle);
+    addCommand('squiggle', 'Волнистая выноска', 'Squiggle', () =>
+      dispatch({ kind: 'updateRelation', diagram: diagramId, relation: relationId, patch: { showSquiggle: !showSquiggle } }),
+    showSquiggle);
+    if (relation?.kind === 'segment') {
+      addCommand('tunnel', 'Туннель стрелки…', 'Arrow Tunnel…', properties('tunnel'));
+    }
+    addCommand('delete', 'Удалить стрелку', 'Delete Arrow', () =>
+      dispatch({ kind: 'deleteSelection', diagram: diagramId, targets: [{ relation: relationId }], descendants: 'cascade' }));
+  } else if (contextMenu) {
+    addCommand('zoom', 'Масштаб…', 'Zoom…', () => openDialog({ kind: 'zoom' }));
+    addCommand('diagram', 'Свойства диаграммы…', 'Diagram Properties…', () => openDialog({ kind: 'diagramProps', diagramId }));
+    addCommand('model', 'Свойства модели…', 'Model Properties…', () => openDialog({ kind: 'modelProps' }));
+  }
+
   return (
     <div
       ref={wrapperRef}
       data-testid={`canvas-${diagramId}`}
-      className={`relative w-full h-full bg-[#E5E7EB] ${isArrowDrawTool ? 'cursor-crosshair' : ''}`}
+      className={`${styles.sheet} ${
+        spacePanning ? 'cursor-grab active:cursor-grabbing' : isArrowDrawTool ? 'cursor-crosshair' : ''
+      }`}
+      tabIndex={-1}
       onMouseMove={handleWrapperMouseMove}
       onMouseLeave={() => setHoverSnap(null)}
       onMouseDownCapture={handleWrapperMouseDownCapture}
@@ -1338,13 +1742,25 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
         }
         if (isArrowDrawTool) {
           store.getState().setActiveTool('select');
+          return;
         }
+        if (ev.target instanceof Element) openContextMenu({ x: ev.clientX, y: ev.clientY }, ev.target);
+      }}
+      onKeyDown={(ev) => {
+        if (ev.defaultPrevented || isArrowDrawTool ||
+            !(ev.key === 'ContextMenu' || (ev.shiftKey && ev.key === 'F10')) ||
+            !(ev.target instanceof Element) || ev.target.closest('input, textarea, select, [role=menu]')) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const anchor = ev.target.getBoundingClientRect();
+        openContextMenu({ x: anchor.left, y: anchor.bottom }, ev.target);
       }}
     >
       {isArrowDrawTool && (
         <div
           data-testid="arrow-mode-hint"
-          className="absolute top-2 left-2 z-30 bpwin-raised px-2 py-1 text-[11px] flex items-center gap-2"
+          className="sr-only"
+          role="status"
         >
           <span>
             {pendingStart
@@ -1355,18 +1771,7 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
                 ? 'Режим стрелки: наведите на край блока, границу рамки или стрелку (ПКМ/Esc — выход)'
                 : 'Arrow tool: hover box side, KIT border, or arrow (RMB/Esc — exit)'}
           </span>
-          {pendingStart && (
-            <button
-              type="button"
-              onClick={() => {
-                setPendingStartState(null);
-                dragStartClientRef.current = null;
-              }}
-              className="bpwin-btn px-1.5 py-0 text-[10px]"
-            >
-              {locale === 'ru' ? 'Сброс' : 'Reset'}
-            </button>
-          )}
+          {hoverSnap && <span>{hoverSnap.label}</span>}
         </div>
       )}
 
@@ -1379,7 +1784,7 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
             top: activeInlineRename.screenPos.y,
             zIndex: 35,
           }}
-          className="bpwin-raised p-1 flex items-center gap-1 shadow-md"
+          className="bpwin-raised flex items-center gap-1 p-1"
           onSubmit={(ev) => {
             ev.preventDefault();
             commitInlineArrowName();
@@ -1393,6 +1798,10 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
               setInlineArrowRename((prev) => (prev ? { ...prev, value: ev.target.value } : null))
             }
             onKeyDown={(ev) => {
+              if (ev.key === 'Enter' && (ev.nativeEvent.isComposing || ev.nativeEvent.keyCode === 229)) {
+                ev.preventDefault();
+                return;
+              }
               if (ev.key === 'Escape') {
                 ev.stopPropagation();
                 setInlineArrowRename(null);
@@ -1402,20 +1811,28 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
             className="bpwin-sunken bg-white px-1.5 py-0.5 text-xs w-[170px] focus:outline-none"
           />
           <button type="submit" className="bpwin-btn px-1.5 py-0.5 text-[10px] font-semibold">
-            OK
+            {locale === 'ru' ? 'ОК' : 'OK'}
           </button>
         </form>
       )}
 
+      <CanvasInteractionContext.Provider value={interactionCallbacks}>
       <ReactFlow
+        style={{ width: `calc(100% - ${CANVAS_SCROLLBAR_SIZE}px)`, height: `calc(100% - ${CANVAS_SCROLLBAR_SIZE}px)` }}
         nodes={flowNodes}
         edges={flowEdges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         connectionMode={ConnectionMode.Loose}
-        nodesDraggable={!isArrowDrawTool}
-        panOnDrag={!isArrowDrawTool}
-        elementsSelectable={!isArrowDrawTool}
+        proOptions={{ hideAttribution: true }}
+        nodesDraggable={!isArrowDrawTool && !spacePanning}
+        panOnDrag={spacePanning ? [0, 1] : isArrowDrawTool ? [1] : [0, 1]}
+        panOnScroll
+        zoomOnScroll={false}
+        zoomOnDoubleClick={false}
+        elementsSelectable={!isArrowDrawTool && !spacePanning}
+        selectionKeyCode="Shift"
+        selectionMode={SelectionMode.Partial}
         snapToGrid={snapToGrid}
         snapGrid={[12, 12]}
         minZoom={0.25}
@@ -1423,9 +1840,27 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
         defaultViewport={{ x: 0, y: 0, zoom: 0.7 }}
         onPaneClick={handlePaneClick}
         onConnect={handleConnect}
+        onNodesChange={handleNodesChange}
+        onNodeDrag={handleNodeDrag}
         onNodeDragStop={handleNodeDragStop}
+        onSelectionDrag={handleSelectionDrag}
+        onSelectionDragStop={handleSelectionDragStop}
+        onSelectionStart={() => {
+          isMarqueeRef.current = true;
+          marqueeSelectedRef.current = new Set();
+        }}
+        onSelectionEnd={() => {
+          isMarqueeRef.current = false;
+          if (marqueeSelectedRef.current.size > 0) {
+            store.getState().setSelection(
+              diagramId,
+              [...marqueeSelectedRef.current].map((id) => id as EntityId),
+            );
+          }
+          marqueeSelectedRef.current = new Set();
+        }}
         onNodeDoubleClick={handleNodeDoubleClick}
-        onNodeClick={(_ev, node) => {
+        onNodeClick={(ev, node) => {
           setContextMenu(null);
           if (diagram.notation === 'NODE_TREE' || isArrowDrawTool) return;
           if (activeTool === 'tunnel' && node.data.entityKind === 'boundary') {
@@ -1438,7 +1873,7 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
             });
             return;
           }
-          store.getState().setSelection(diagramId, [node.id as EntityId]);
+          selectEntity(asEntityId(node.id as NodeId), ev.shiftKey || ev.ctrlKey || ev.metaKey);
         }}
         onEdgeClick={(ev, edge) => {
           setContextMenu(null);
@@ -1489,7 +1924,7 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
             }
             return;
           }
-          store.getState().setSelection(diagramId, [edge.id as EntityId]);
+          selectEntity(asEntityId(rId), ev.shiftKey || ev.ctrlKey || ev.metaKey);
         }}
         onEdgeDoubleClick={(_ev, edge) => {
           if (diagram.notation === 'NODE_TREE') return;
@@ -1497,29 +1932,6 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
             kind: 'relationProps',
             diagramId,
             relationId: edge.id as RelationId,
-          });
-        }}
-        onNodeContextMenu={(ev, node) => {
-          ev.preventDefault();
-          if (diagram.notation === 'NODE_TREE' || isArrowDrawTool) return;
-          const rect = wrapperRef.current?.getBoundingClientRect();
-          setContextMenu({
-            x: ev.clientX - (rect?.left ?? 0),
-            y: ev.clientY - (rect?.top ?? 0),
-            target:
-              node.data.entityKind === 'boundary'
-                ? { boundaryId: node.id as BoundaryId }
-                : { nodeId: node.id as NodeId },
-          });
-        }}
-        onEdgeContextMenu={(ev, edge) => {
-          ev.preventDefault();
-          if (diagram.notation === 'NODE_TREE' || isArrowDrawTool) return;
-          const rect = wrapperRef.current?.getBoundingClientRect();
-          setContextMenu({
-            x: ev.clientX - (rect?.left ?? 0),
-            y: ev.clientY - (rect?.top ?? 0),
-            target: { relationId: edge.id as RelationId },
           });
         }}
         onMoveEnd={handleMoveEnd}
@@ -1545,177 +1957,18 @@ function BpwinCanvasInner({ diagramId }: CanvasInnerProps) {
           pendingStart={pendingStart}
         />
         {showGrid && <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#CBD5E1" />}
-        <Controls position="bottom-right" showInteractive={false} />
       </ReactFlow>
 
-      {/* Classic BPwin Context Menu */}
-      {contextMenu && contextMenu.target && (
-        <div
-          className="absolute z-40 bpwin-raised py-1 min-w-[190px] text-xs shadow-md"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-          onClick={() => setContextMenu(null)}
-        >
-          {'nodeId' in contextMenu.target && (
-            <>
-              <button
-                type="button"
-                className="w-full text-left px-3 py-1 hover:bg-[#0A246A] hover:text-white"
-                onClick={() =>
-                  store.getState().setActiveDialog({
-                    kind: 'nodeProps',
-                    diagramId,
-                    nodeId: (contextMenu.target as { nodeId: NodeId }).nodeId,
-                  })
-                }
-              >
-                {locale === 'ru' ? 'Свойства объекта…' : 'Properties…'}
-              </button>
-              <button
-                type="button"
-                className="w-full text-left px-3 py-1 hover:bg-[#0A246A] hover:text-white"
-                onClick={() =>
-                  store.getState().setInlineEditingNodeId(
-                    (contextMenu.target as { nodeId: NodeId }).nodeId,
-                  )
-                }
-              >
-                {locale === 'ru' ? 'Переименовать (F2)' : 'Inline Rename (F2)'}
-              </button>
-              <button
-                type="button"
-                className="w-full text-left px-3 py-1 hover:bg-[#0A246A] hover:text-white"
-                onClick={() =>
-                  store.getState().setActiveDialog({
-                    kind: 'decompose',
-                    nodeId: (contextMenu.target as { nodeId: NodeId }).nodeId,
-                  })
-                }
-              >
-                {locale === 'ru' ? 'Декомпозировать…' : 'Decompose…'}
-              </button>
-              <button
-                type="button"
-                className="w-full text-left px-3 py-1 hover:bg-[#0A246A] hover:text-white text-red-700"
-                onClick={() =>
-                  store.getState().dispatchCommand({
-                    kind: 'deleteSelection',
-                    diagram: diagramId,
-                    targets: [{ node: (contextMenu.target as { nodeId: NodeId }).nodeId }],
-                    descendants: 'cascade',
-                  })
-                }
-              >
-                {locale === 'ru' ? 'Удалить' : 'Delete'}
-              </button>
-            </>
-          )}
-          {'boundaryId' in contextMenu.target && (
-            <>
-              <button
-                type="button"
-                className="w-full text-left px-3 py-1 hover:bg-[#0A246A] hover:text-white"
-                onClick={() => {
-                  const bId = (contextMenu.target as { boundaryId: BoundaryId }).boundaryId;
-                  const b = diagram.boundaries.find((x) => x.id === bId);
-                  store.getState().dispatchCommand({
-                    kind: 'setTunnel',
-                    diagram: diagramId,
-                    target: { boundary: bId },
-                    tunneled: !b?.tunnelAbove,
-                  });
-                }}
-              >
-                {locale === 'ru' ? 'Переключить туннель ( )' : 'Toggle Tunnel ( )'}
-              </button>
-              <button
-                type="button"
-                className="w-full text-left px-3 py-1 hover:bg-[#0A246A] hover:text-white text-red-700"
-                onClick={() =>
-                  store.getState().dispatchCommand({
-                    kind: 'deleteSelection',
-                    diagram: diagramId,
-                    targets: [{ boundary: (contextMenu.target as { boundaryId: BoundaryId }).boundaryId }],
-                    descendants: 'cascade',
-                  })
-                }
-              >
-                {locale === 'ru' ? 'Удалить границу' : 'Delete Boundary'}
-              </button>
-            </>
-          )}
-          {'relationId' in contextMenu.target && (
-            <>
-              <button
-                type="button"
-                className="w-full text-left px-3 py-1 hover:bg-[#0A246A] hover:text-white"
-                onClick={() =>
-                  store.getState().setActiveDialog({
-                    kind: 'relationProps',
-                    diagramId,
-                    relationId: (contextMenu.target as { relationId: RelationId }).relationId,
-                  })
-                }
-              >
-                {locale === 'ru' ? 'Свойства стрелки…' : 'Arrow Properties…'}
-              </button>
-              <button
-                type="button"
-                className="w-full text-left px-3 py-1 hover:bg-[#0A246A] hover:text-white"
-                onClick={() => {
-                  const rId = (contextMenu.target as { relationId: RelationId }).relationId;
-                  const curr = doc.presentation.relations[rId]?.showSquiggle ?? false;
-                  store.getState().dispatchCommand({
-                    kind: 'updateRelation',
-                    diagram: diagramId,
-                    relation: rId,
-                    patch: { showSquiggle: !curr },
-                  });
-                }}
-              >
-                {locale === 'ru' ? 'Волнистая выноска (Squiggle)' : 'Toggle Squiggle'}
-              </button>
-              {(diagram.notation === 'IDEF0' || diagram.notation === 'FEO') && (
-                <button
-                  type="button"
-                  className="w-full text-left px-3 py-1 hover:bg-[#0A246A] hover:text-white"
-                  onClick={() => {
-                    const rId = (contextMenu.target as { relationId: RelationId }).relationId;
-                    const firstAct = diagram.nodes.find((n) => n.kind === 'activity');
-                    if (!firstAct) return;
-                    store.getState().dispatchCommand({
-                      kind: 'splitSegment',
-                      diagram: diagramId,
-                      relation: rId,
-                      vertexKind: 'branch',
-                      newVertexId: vertexIdSchema.parse(ids.nextId('vtx')),
-                      vertexPosition: { x: 480, y: 300 },
-                      newRelationId: relationIdSchema.parse(ids.nextId('rel')),
-                      newFromEndId: endIdSchema.parse(ids.nextId('end')),
-                      newToEndId: endIdSchema.parse(ids.nextId('end')),
-                      newEnd: { node: firstAct.id, side: 'left' },
-                    });
-                  }}
-                >
-                  {locale === 'ru' ? 'Разветвить сегмент (Branch)' : 'Split Segment (Branch)'}
-                </button>
-              )}
-              <button
-                type="button"
-                className="w-full text-left px-3 py-1 hover:bg-[#0A246A] hover:text-white text-red-700"
-                onClick={() =>
-                  store.getState().dispatchCommand({
-                    kind: 'deleteSelection',
-                    diagram: diagramId,
-                    targets: [{ relation: (contextMenu.target as { relationId: RelationId }).relationId }],
-                    descendants: 'cascade',
-                  })
-                }
-              >
-                {locale === 'ru' ? 'Удалить стрелку' : 'Delete Arrow'}
-              </button>
-            </>
-          )}
-        </div>
+      <CanvasScrollbars bounds={scrollBounds} locale={locale} />
+      </CanvasInteractionContext.Provider>
+      {contextMenu && menuCommands.length > 0 && (
+        <CanvasContextMenu
+          point={contextMenu.point}
+          invoker={contextMenu.invoker}
+          label={isRu ? 'Контекстное меню диаграммы' : 'Diagram context menu'}
+          commands={menuCommands}
+          onClose={closeContextMenu}
+        />
       )}
     </div>
   );

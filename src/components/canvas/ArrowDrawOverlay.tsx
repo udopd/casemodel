@@ -12,6 +12,18 @@ interface ArrowDrawOverlayProps {
   pendingStart: SnapTarget | null;
 }
 
+function targetHighlight(target: Extract<SnapTarget, { kind: 'nodeSide' }>) {
+  const [a, b] = target.edgeLine;
+  const vertical = target.side === 'left' || target.side === 'right';
+  const span = vertical ? b.y - a.y : b.x - a.x;
+  const inset = Math.min(7, span / 5);
+  const depth = span * 0.55;
+  const sign = target.side === 'left' || target.side === 'top' ? 1 : -1;
+  return vertical
+    ? `${a.x + sign * inset},${a.y + inset} ${a.x + sign * inset},${b.y - inset} ${a.x + sign * depth},${target.point.y}`
+    : `${a.x + inset},${a.y + sign * inset} ${b.x - inset},${a.y + sign * inset} ${target.point.x},${a.y + sign * depth}`;
+}
+
 export function ArrowDrawOverlay({
   active,
   cursorFlow,
@@ -31,13 +43,6 @@ export function ArrowDrawOverlay({
     rubberPts.length >= 2
       ? rubberPts.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${Math.round(pt.x)} ${Math.round(pt.y)}`).join(' ')
       : '';
-
-  const hoverColor =
-    hoverSnap?.kind === 'segment'
-      ? '#D97706'
-      : hoverSnap?.kind === 'vertex'
-        ? '#D97706'
-        : '#16A34A';
 
   // Compute arrowhead angle from the final rubber-band segment
   let arrowTransform = '';
@@ -65,93 +70,39 @@ export function ArrowDrawOverlay({
         viewBox={`0 0 ${KIT_PAGE_WIDTH} ${KIT_PAGE_HEIGHT}`}
         overflow="visible"
       >
-        {/* Highlighted edge rail on hovered box side or KIT frame border */}
-        {hoverSnap && 'edgeLine' in hoverSnap && (
-          <line
-            x1={hoverSnap.edgeLine[0].x}
-            y1={hoverSnap.edgeLine[0].y}
-            x2={hoverSnap.edgeLine[1].x}
-            y2={hoverSnap.edgeLine[1].y}
-            stroke={hoverColor}
-            strokeWidth={3.5}
-            strokeLinecap="round"
-            opacity={0.78}
-          />
-        )}
-
-        {/* Orthogonal rubber-band preview line */}
         {pathD && (
           <>
             <path
               d={pathD}
               fill="none"
-              stroke="#1D4ED8"
-              strokeWidth={2}
-              strokeDasharray="6 4"
+              stroke="#000"
+              strokeWidth={1}
             />
             {arrowTransform && (
               <polygon
                 points="0,0 -10,-4.5 -10,4.5"
-                fill="#1D4ED8"
+                fill="#000"
                 transform={arrowTransform}
               />
             )}
           </>
         )}
 
-        {/* Pending start port square */}
         {pendingStart && (
           <rect
-            x={pendingStart.point.x - 5}
-            y={pendingStart.point.y - 5}
-            width={10}
-            height={10}
-            fill="#1D4ED8"
-            stroke="#FFFFFF"
-            strokeWidth={1.5}
+            x={pendingStart.point.x - 2.5}
+            y={pendingStart.point.y - 2.5}
+            width={5}
+            height={5}
+            fill="#000"
           />
         )}
 
-        {/* Active hover snap target square & role badge */}
-        {hoverSnap && (
-          <g>
-            <rect
-              x={hoverSnap.point.x - 5}
-              y={hoverSnap.point.y - 5}
-              width={10}
-              height={10}
-              fill={hoverColor}
-              stroke="#FFFFFF"
-              strokeWidth={1.5}
-            />
-            {(() => {
-              const tx = Math.min(KIT_PAGE_WIDTH - 190, Math.max(8, hoverSnap.point.x + 12));
-              const ty = hoverSnap.point.y > KIT_PAGE_HEIGHT - 44 ? hoverSnap.point.y - 30 : hoverSnap.point.y + 10;
-              const estW = Math.min(220, Math.max(92, hoverSnap.label.length * 7 + 16));
-              return (
-                <g transform={`translate(${tx}, ${ty})`}>
-                  <rect
-                    x={0}
-                    y={0}
-                    width={estW}
-                    height={20}
-                    rx={3}
-                    fill="#111827"
-                    opacity={0.88}
-                  />
-                  <text
-                    x={8}
-                    y={13.5}
-                    fontSize={10.5}
-                    fontWeight={600}
-                    fill="#FFFFFF"
-                  >
-                    {hoverSnap.label.slice(0, 30)}
-                  </text>
-                </g>
-              );
-            })()}
-          </g>
+        {hoverSnap?.kind === 'nodeSide' ? (
+          <polygon points={targetHighlight(hoverSnap)} fill="#020408" />
+        ) : hoverSnap && (
+          <rect x={hoverSnap.point.x - 3} y={hoverSnap.point.y - 3} width={6} height={6}
+            fill="none" stroke="#000" vectorEffect="non-scaling-stroke" />
         )}
       </svg>
     </div>

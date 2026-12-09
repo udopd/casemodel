@@ -9,7 +9,7 @@ import type {
 } from '../schema/common/ids';
 import { migrateToLatest } from '../schema/migrations';
 import type { OpenFileError } from '../schema/persistence/repository';
-import type { Concept, Diagram, Endpoint, Node } from '../schema/process/diagram';
+import { rootNotationSchema, type Concept, type Diagram, type Endpoint, type Node } from '../schema/process/diagram';
 import { projectDocumentSchema, type ProjectDocument } from '../schema/project';
 
 function endpointTargetsValid(
@@ -201,7 +201,7 @@ export function validateStructure(doc: ProjectDocument): boolean {
 
   // Root check
   const root = diagramMap.get(model.root);
-  if (!root || root.notation !== 'IDEF0') return false;
+  if (!root || !rootNotationSchema.safeParse(root.notation).success) return false;
 
   // Referent & FEO & NodeTree target checks
   for (const d of model.diagrams) {

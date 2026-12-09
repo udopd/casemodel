@@ -163,7 +163,7 @@ export interface UiStrings {
 
 export const CATALOG: Record<Locale, UiStrings> = {
   ru: {
-    appName: 'AllFusion Process Modeler (Веб)',
+    appName: 'CASEMODEL',
     menus: {
       file: 'Файл',
       edit: 'Правка',
@@ -240,7 +240,7 @@ export const CATALOG: Record<Locale, UiStrings> = {
       maximizeAll: 'Развернуть активное окно',
     },
     helpMenu: {
-      about: 'О программе AllFusion Process Modeler Web…',
+      about: 'О программе CASEMODEL…',
     },
     explorer: {
       title: 'Навигатор модели',
@@ -320,7 +320,7 @@ export const CATALOG: Record<Locale, UiStrings> = {
     },
   },
   en: {
-    appName: 'AllFusion Process Modeler (Web)',
+    appName: 'CASEMODEL',
     menus: {
       file: 'File',
       edit: 'Edit',
@@ -397,7 +397,7 @@ export const CATALOG: Record<Locale, UiStrings> = {
       maximizeAll: 'Maximize Active Window',
     },
     helpMenu: {
-      about: 'About AllFusion Process Modeler Web…',
+      about: 'About CASEMODEL…',
     },
     explorer: {
       title: 'Model Explorer',

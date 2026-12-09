@@ -187,7 +187,7 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
         </label>
       </div>
       <div className="flex justify-end gap-2 pt-2 border-t border-[#808080]">
-        <button type="button" onClick={handleSave} className="bpwin-btn px-4 py-1 font-semibold">
+        <button data-default type="button" onClick={handleSave} className="bpwin-btn px-4 py-1 font-semibold">
           {CATALOG[locale].common.ok}
         </button>
         <button type="button" onClick={onClose} className="bpwin-btn px-4 py-1">
@@ -314,7 +314,7 @@ export function AddOrgChartDialog({ onClose }: { onClose: () => void }) {
         />
       </div>
       <div className="flex justify-end gap-2 pt-2 border-t border-[#808080]">
-        <button
+        <button data-default
           type="button"
           data-testid="add-orgchart-confirm"
           onClick={handleCreate}

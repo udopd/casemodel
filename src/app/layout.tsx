@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'CASEMODEL — AllFusion Process Modeler (BPwin Web)',
+  title: 'CASEMODEL — моделирование процессов',
   description:
-    'Local-first web clone of CA AllFusion Process Modeler (BPwin) for IDEF0, DFD, IDEF3 (PFDD/OSTN), FEO, and Node Tree process modeling.',
+    'Локальный редактор моделей процессов IDEF0, DFD и IDEF3 с поддержкой диаграмм FEO и деревьев узлов.',
 };
 
 export default function RootLayout({

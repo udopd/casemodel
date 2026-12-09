@@ -62,13 +62,16 @@ export interface MdiWindowState {
   maximized: boolean;
 }
 
+export type ActivityPropertyTab = 'general' | 'abc' | 'udp' | 'crud' | 'style' | 'icom' | 'elab';
+export type ArrowPropertyTab = 'general' | 'parts' | 'entities' | 'tunnel' | 'udp';
+
 export type ActiveDialog =
   | null
   | { kind: 'newModel' }
   | { kind: 'modelProps' }
   | { kind: 'diagramProps'; diagramId: DiagramId }
-  | { kind: 'nodeProps'; diagramId: DiagramId; nodeId: NodeId; tab?: string }
-  | { kind: 'relationProps'; diagramId: DiagramId; relationId: RelationId; tab?: string }
+  | { kind: 'nodeProps'; diagramId: DiagramId; nodeId: NodeId; initialTab?: ActivityPropertyTab }
+  | { kind: 'relationProps'; diagramId: DiagramId; relationId: RelationId; initialTab?: ArrowPropertyTab }
   | { kind: 'decompose'; nodeId: NodeId }
   | { kind: 'dictionary'; tab?: 'flow' | 'external' | 'store' }
   | { kind: 'createFeo'; sourceDiagramId: DiagramId }
@@ -78,6 +81,8 @@ export type ActiveDialog =
   | { kind: 'junctionSelect'; diagramId: DiagramId; position: { x: number; y: number } }
   | { kind: 'zoom' }
   | { kind: 'about' }
+  | { kind: 'shortcuts' }
+  | { kind: 'modelMart' }
   | { kind: 'importConflict'; imported: ProjectDocument }
   | { kind: 'abcCosting' }
   | { kind: 'rolesSwimLanes' }
@@ -149,6 +154,8 @@ export interface WorkbenchSlice {
   floatingToolbox: { floating: boolean; x: number; y: number };
   inlineEditingNodeId: NodeId | null;
   zoomPercent: number;
+  fitPageSequence: number;
+  requestFitPage: () => void;
   diagnosticsExpanded: boolean;
   activeDialog: ActiveDialog;
   clipboard: ClipboardData | null;
@@ -230,6 +237,50 @@ export function createWorkbenchStore(deps: {
   const rootDiagId = initialDoc.models[0].root;
   const initialOpenId = openIdSchema.parse(deps.ids.nextId('open'));
 
+  const reconcileStateForDocument = (
+    targetDoc: ProjectDocument,
+    st: WorkbenchSlice,
+  ) => {
+    const validIds = new Set(targetDoc.models[0].diagrams.map((d) => d.id));
+    let openWindows = st.openWindows.filter((w) => validIds.has(w.diagramId));
+    if (openWindows.length === 0) {
+      openWindows = [
+        {
+          diagramId: targetDoc.models[0].root,
+          x: 16,
+          y: 16,
+          width: 820,
+          height: 540,
+          zIndex: 1,
+          minimized: false,
+          maximized: true,
+        },
+      ];
+    }
+    const activeWindowId = validIds.has(st.activeWindowId)
+      ? st.activeWindowId
+      : openWindows[0]!.diagramId;
+    let selection = st.selection;
+    if (selection) {
+      const selDiag = targetDoc.models[0].diagrams.find((d) => d.id === selection!.diagramId);
+      if (!selDiag) {
+        selection = { diagramId: activeWindowId, ids: [] };
+      } else {
+        const liveIds = new Set<string>([
+          ...selDiag.nodes.map((n) => n.id),
+          ...selDiag.relations.map((r) => r.id),
+          ...selDiag.boundaries.map((b) => b.id),
+          ...selDiag.networks.flatMap((net) => net.vertices.map((v) => v.id)),
+        ]);
+        const filtered = selection.ids.filter((id) => liveIds.has(id));
+        if (filtered.length !== selection.ids.length) {
+          selection = { diagramId: selection.diagramId, ids: filtered };
+        }
+      }
+    }
+    return { openWindows, activeWindowId, selection };
+  };
+
   const store = createStore<WorkbenchSlice>()(
     temporal(
       (set, get) => ({
@@ -256,18 +307,20 @@ export function createWorkbenchStore(deps: {
         activeWindowId: rootDiagId,
         nextZIndex: 2,
         showExplorer: true,
-        explorerTab: 'diagrams',
+        explorerTab: 'activities',
         showToolbox: true,
         showInspector: false,
-        showGrid: true,
+        showGrid: false,
         snapToGrid: true,
         showSquiggles: true,
-        showIcomCodes: true,
+        showIcomCodes: false,
         showCrossingHops: true,
         showAbcOverlay: false,
         floatingToolbox: { floating: false, x: 112, y: 120 },
         inlineEditingNodeId: null,
         zoomPercent: 100,
+        fitPageSequence: 0,
+        requestFitPage: () => set((s) => ({ fitPageSequence: s.fitPageSequence + 1 })),
         diagnosticsExpanded: false,
         activeDialog: null,
         clipboard: null,
@@ -573,32 +626,13 @@ export function createWorkbenchStore(deps: {
             revision: Math.max(prevRevision, current.revision) + 1,
             meta: { ...current.meta, updatedAt: deps.clock.nowIso() },
           };
-          const validIds = new Set(stamped.models[0].diagrams.map((d) => d.id));
-          const st = get();
-          let openWindows = st.openWindows.filter((w) => validIds.has(w.diagramId));
-          if (openWindows.length === 0) {
-            openWindows = [
-              {
-                diagramId: stamped.models[0].root,
-                x: 16,
-                y: 16,
-                width: 820,
-                height: 540,
-                zIndex: 1,
-                minimized: false,
-                maximized: true,
-              },
-            ];
-          }
-          const activeWindowId = validIds.has(st.activeWindowId)
-            ? st.activeWindowId
-            : openWindows[0]!.diagramId;
+          const reconciled = reconcileStateForDocument(stamped, get());
 
           temporalStore.pause();
           set({
             doc: stamped,
-            openWindows,
-            activeWindowId,
+            ...reconciled,
+            inlineEditingNodeId: null,
             validationState: { status: 'checking', revision: stamped.revision },
             saveStatus: { state: 'changed' },
           });
@@ -617,9 +651,13 @@ export function createWorkbenchStore(deps: {
             revision: Math.max(prevRevision, current.revision) + 1,
             meta: { ...current.meta, updatedAt: deps.clock.nowIso() },
           };
+          const reconciled = reconcileStateForDocument(stamped, get());
+
           temporalStore.pause();
           set({
             doc: stamped,
+            ...reconciled,
+            inlineEditingNodeId: null,
             validationState: { status: 'checking', revision: stamped.revision },
             saveStatus: { state: 'changed' },
           });

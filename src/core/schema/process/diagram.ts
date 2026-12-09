@@ -23,6 +23,9 @@ export const notationSchema = z.enum([
 ]);
 export type Notation = z.infer<typeof notationSchema>;
 
+export const rootNotationSchema = notationSchema.extract(['IDEF0', 'DFD', 'IDEF3']);
+export type RootNotation = z.infer<typeof rootNotationSchema>;
+
 export const dataUsageEntrySchema = z.object({
   entityId: z.string().min(1),
   create: z.boolean().optional(),

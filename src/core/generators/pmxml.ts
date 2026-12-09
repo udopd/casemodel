@@ -1,4 +1,4 @@
-import { createDefaultPagePresentation } from '../layout/kit-frame';
+import { createDefaultPagePresentation, createRootPagePresentation } from '../layout/kit-frame';
 import type { IdGeneratorPort } from '../ports/jobs';
 import {
   conceptIdSchema,
@@ -14,10 +14,11 @@ import {
   type NodeId,
 } from '../schema/common/ids';
 import type { Side } from '../schema/common/primitives';
-import { deriveDisplayCodes } from '../schema/process/display-codes';
+import { deriveDisplayCodes, diagramsRootFirst } from '../schema/process/display-codes';
 import type { Diagram } from '../schema/process/diagram';
 import type { ProjectDocument } from '../schema/project';
 import { APP_VERSION } from '../engine/factory';
+import { importNativePmxml } from './native-pmxml';
 
 function escXml(s: string): string {
   return s
@@ -37,9 +38,9 @@ function unescXml(s: string): string {
     .replaceAll('&amp;', '&');
 }
 
-function xmlAttr(tag: string, name: string): string {
+function xmlAttr(tag: string, name: string, fallback = ''): string {
   const m = new RegExp(`\\b${name}="([^"]*)"`, 'i').exec(tag);
-  return m ? unescXml(m[1]!) : '';
+  return m ? unescXml(m[1]!) : fallback;
 }
 
 function xmlTagText(body: string, tag: string): string {
@@ -101,7 +102,7 @@ export function exportProjectToPmxml(doc: ProjectDocument): string {
   }
 
   lines.push('    <PMDiagram_Groups>');
-  for (const diag of model.diagrams) {
+  for (const diag of diagramsRootFirst(model)) {
     const dCode = codes.diagramCodes[diag.id] ?? '';
     lines.push(
       `      <PMDiagram id="${escXml(diag.id)}" Name="${escXml(diag.title)}" Number="${escXml(dCode)}" Notation="${escXml(diag.notation)}" DfdStyle="${escXml(diag.dfdStyle ?? 'ganeSarson')}">`,
@@ -160,6 +161,9 @@ export function importPmxmlToProject(
   ids: IdGeneratorPort,
   nowIso: string,
 ): ProjectDocument | null {
+  if (/<ProcessModeler(?:\s|>)/u.test(xmlText)) {
+    return importNativePmxml(xmlText, ids, nowIso, APP_VERSION);
+  }
   const mdlM = /<PMModel\b([^>]*)>([\s\S]*?)<\/PMModel>/i.exec(xmlText);
   if (!mdlM) return null;
   const mdlAttrs = mdlM[1]!;
@@ -241,7 +245,7 @@ export function importPmxmlToProject(
       notRaw === 'ORG_CHART'
         ? notRaw
         : 'IDEF0';
-    const dTitle = xmlAttr(da, 'Name') || 'Diagram';
+    const dTitle = xmlAttr(da, 'Name', 'Diagram');
     const dfdStyle = xmlAttr(da, 'DfdStyle') === 'yourdon' ? 'yourdon' : undefined;
 
     const nodes: Diagram['nodes'] = [];
@@ -251,7 +255,7 @@ export function importPmxmlToProject(
       const nId = nodeIdSchema.parse(ids.nextId('node'));
       nodeMap.set(oldN, nId);
       const kind = xmlAttr(na, 'Kind');
-      const name = xmlAttr(na, 'Name') || 'Node';
+      const name = xmlAttr(na, 'Name', 'Node');
       const x = Number(xmlAttr(na, 'X')) || 200;
       const y = Number(xmlAttr(na, 'Y')) || 200;
       const w = Math.max(40, Number(xmlAttr(na, 'W')) || 160);
@@ -358,6 +362,11 @@ export function importPmxmlToProject(
     });
   }
 
+  const root = diagrams[0]!;
+  if (root.notation === 'DFD' || root.notation === 'IDEF3') {
+    pagesPres[root.id] = createRootPagePresentation(root.notation, root.title, author, nowIso.slice(0, 10), title);
+  }
+
   return {
     format: 'casemodel.bpw',
     schemaVersion: 1,
@@ -373,7 +382,7 @@ export function importPmxmlToProject(
         purpose,
         viewpoint,
         author,
-        root: diagrams[0]!.id,
+        root: root.id,
         diagrams,
         decompositions,
         dictionary,

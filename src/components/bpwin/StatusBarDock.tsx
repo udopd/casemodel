@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { deriveDisplayCodes } from '../../core/schema/process/display-codes';
 import { CATALOG, formatDiagnostic, formatRepoError } from '../../i18n/catalog';
+import { formatToolTitle, getToolDisplayLabel } from './shortcuts';
 import { useWorkbenchRuntime, useWorkbenchSelector } from './WorkbenchContext';
 
 export function StatusBarDock() {
@@ -24,6 +25,8 @@ export function StatusBarDock() {
   const saveStatus = useWorkbenchSelector((s) => s.saveStatus);
   const readOnlyMode = useWorkbenchSelector((s) => s.readOnlyMode);
   const lastError = useWorkbenchSelector((s) => s.lastError);
+  const activeTool = useWorkbenchSelector((s) => s.activeTool);
+  const selection = useWorkbenchSelector((s) => s.selection);
 
   const [severityFilter, setSeverityFilter] = useState<'all' | 'error' | 'warning'>('all');
   const [diagramFilter, setDiagramFilter] = useState<string>('all');
@@ -56,7 +59,7 @@ export function StatusBarDock() {
     validationState.status === 'checking' || validationState.revision !== doc.revision;
 
   return (
-    <div className="bg-[#D4D0C8] border-t border-white select-none">
+    <div className="desktop-status border-t border-white select-none">
       {/* Expandable Whole-Model Diagnostics Drawer */}
       {diagnosticsExpanded && (
         <div
@@ -196,6 +199,20 @@ export function StatusBarDock() {
 
         {/* Save / Tab Lock / Revision */}
         <div className="ml-auto flex items-center gap-1.5">
+          {selection && selection.ids.length > 0 && (
+            <span
+              data-testid="status-selection-count"
+              className="hidden sm:inline bpwin-sunken px-2 py-0.5 bg-[#ECE9D8]"
+            >
+              {locale === 'ru' ? `Выбрано: ${selection.ids.length}` : `Selected: ${selection.ids.length}`}
+            </span>
+          )}
+          <span
+            data-testid="status-active-tool"
+            className="hidden md:inline bpwin-sunken px-2 py-0.5 bg-[#ECE9D8]"
+          >
+            {formatToolTitle(getToolDisplayLabel(activeTool, locale), activeTool)}
+          </span>
           {readOnlyMode && (
             <span className="bpwin-sunken px-2 py-0.5 bg-amber-100 text-amber-900 font-semibold">
               {t.readOnly}

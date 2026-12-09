@@ -7,7 +7,7 @@ Treat `docs/ARCHITECTURE.md` as the canonical architecture baseline. Read the re
 Maintain `TASKLIST.md` after completed stages and before ending a work session: update verified checkboxes, evidence, blockers and the resume/handoff fields. Never mark an untested or partial task complete. On resume, check actual files and Git status before trusting the recorded state.
 
 - Build a local-first BPwin process modeler before the separate ERwin expansion. No in-app AI or model-data backend.
-- Start process models with IDEF0. Create DFD/IDEF3 through decomposition, not independent roots. Target educational models of up to 20 diagrams initially.
+- Offer IDEF0, DFD, and IDEF3 process model roots and retain hybrid decomposition. Target educational models of up to 20 diagrams initially.
 - Retain notation-invalid connections and report diagnostics across the whole model. Reject structural corruption, not semantic drafts. Never show a green status for an unchecked revision.
 - Write source, comments, agent instructions and commit messages in English. Localize every user-facing app label, tooltip, error, accessible name and report caption in Russian. Preserve user-authored text and notation tokens.
 

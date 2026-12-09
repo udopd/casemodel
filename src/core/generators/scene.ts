@@ -277,7 +277,10 @@ function buildKitFramePrimitives(
   lbl(f1 + 8, footerTop + 16, isEn ? 'TITLE:' : 'НАЗВАНИЕ:');
   lbl(f1 + 8, footerTop + 42, diagram.title || f?.title || '', true, 13);
   lbl(f2 + 8, footerTop + 16, isEn ? 'NUMBER:' : 'НОМЕР:');
-  lbl(f2 + 8, footerTop + 42, f?.number || diagCode, true, 13);
+  const number = model.root === diagram.id && diagram.notation !== 'IDEF0'
+    ? f?.number ?? diagCode
+    : f?.number || diagCode;
+  lbl(f2 + 8, footerTop + 42, number, true, 13);
 
   // Mini context box
   items.push({

@@ -10,6 +10,8 @@ test.describe('AllFusion Process Modeler Full Workflow E2E', () => {
     await page.goto('/editor/?demo=1');
     await expect(page.getByTestId('bpwin-workbench')).toBeVisible();
     await expect(page.getByTestId('status-validation-btn')).toContainText('Модель корректна');
+    await page.getByTestId('menubar-view').click();
+    await page.getByTestId('menu-view-tool-extensions').click();
 
     // 1. Add a second activity on A-0 (triggers IDEF0-001 context error) and verify Status Bar catches it
     await page.getByTestId('tool-activity').click();
@@ -31,6 +33,7 @@ test.describe('AllFusion Process Modeler Full Workflow E2E', () => {
     await expect(page.getByTestId('status-validation-btn')).toContainText('Модель корректна');
 
     // 2. Switch to DFD, IDEF3, OSTN diagrams from Model Explorer & verify MDI Window tiling
+    await page.getByTestId('explorer-tab-diagrams').click();
     const explorerItems = page.locator('[data-testid^="explorer-diag-"]');
     const count = await explorerItems.count();
     expect(count).toBeGreaterThanOrEqual(4);
@@ -55,7 +58,7 @@ test.describe('AllFusion Process Modeler Full Workflow E2E', () => {
     // 4. Open Arrow Dictionary & Model Properties dialogs
     await page.getByTestId('toolbar-dictionary').click();
     await expect(page.getByTestId('dialog-dictionary')).toBeVisible();
-    await page.getByTestId('dialog-dictionary').getByRole('button', { name: 'Закрыть' }).click();
+    await page.getByTestId('dialog-dictionary').getByRole('button', { name: 'Закрыть', exact: true }).click();
 
     await page.getByTestId('menubar-model').click();
     await page.getByTestId('menu-model-props').click();

@@ -33,7 +33,7 @@ test.describe('AllFusion Process Modeler 4.1 Complete Parity E2E', () => {
     await page.getByTestId('entity-new-name').fill('Счёт-фактура');
     await page.getByTestId('entity-add-btn').click();
     await expect(page.getByTestId('dialog-entity-editor')).toContainText('Счёт-фактура');
-    await page.getByTestId('dialog-entity-editor').getByRole('button', { name: 'Закрыть' }).click();
+    await page.getByTestId('dialog-entity-editor').getByRole('button', { name: 'Закрыть', exact: true }).click();
 
     // Open A0 diagram and inspect Activity Properties Data Usage (CRUD) tab
     await page.locator('[data-testid^="explorer-diag-"]').first().click();
@@ -55,7 +55,7 @@ test.describe('AllFusion Process Modeler 4.1 Complete Parity E2E', () => {
       page.getByTestId('web-publish-btn').click(),
     ]);
     expect(wpDl.suggestedFilename()).toMatch(/_web_publisher\.html$/);
-    await page.getByTestId('dialog-standard-reports').getByRole('button', { name: 'Закрыть' }).click();
+    await page.getByTestId('dialog-standard-reports').getByRole('button', { name: 'Закрыть', exact: true }).click();
 
     // 5. PMXML export download
     await page.getByTestId('menubar-file').click();
@@ -69,12 +69,12 @@ test.describe('AllFusion Process Modeler 4.1 Complete Parity E2E', () => {
     await page.getByTestId('menubar-tools').click();
     await page.getByTestId('menu-tools-compare').click();
     await expect(page.getByTestId('dialog-visual-compare')).toBeVisible();
-    await page.getByTestId('dialog-visual-compare').getByRole('button', { name: 'Закрыть' }).click();
+    await page.getByTestId('dialog-visual-compare').getByRole('button', { name: 'Закрыть', exact: true }).click();
 
     // 7. Spelling Checker (F7) & Preferences
     await page.keyboard.press('F7');
     await expect(page.getByTestId('dialog-spelling')).toBeVisible();
-    await page.getByTestId('dialog-spelling').getByRole('button', { name: 'Закрыть' }).click();
+    await page.getByTestId('dialog-spelling').getByRole('button', { name: 'Закрыть', exact: true }).click();
 
     await page.getByTestId('menubar-tools').click();
     await page.getByTestId('menu-tools-preferences').click();

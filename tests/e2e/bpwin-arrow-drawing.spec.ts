@@ -89,6 +89,8 @@ test.describe('AllFusion Process Modeler Native Arrow Drawing E2E', () => {
     await expect(canvas).toContainText('Персонал');
 
     // Undo once reverses rename, undo twice reverses atomic border+arrow creation cleanly
+    await page.getByTestId('menubar-view').click();
+    await page.getByTestId('menu-view-tool-extensions').click();
     await page.getByTestId('toolbar-undo').click();
     await page.getByTestId('toolbar-undo').click();
     await expect(canvas).not.toContainText('Персонал');

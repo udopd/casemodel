@@ -7,7 +7,7 @@ import type {
 } from '../common/ids';
 import type { Side } from '../common/primitives';
 import type { ProcessModel } from './document';
-import type { Diagram, End } from './diagram';
+import type { Diagram, End, RootNotation } from './diagram';
 
 export interface DerivedDisplayCodes {
   diagramCodes: Record<DiagramId, string>;
@@ -23,6 +23,17 @@ const SIDE_PREFIX: Record<Side, 'I' | 'C' | 'O' | 'M'> = {
   right: 'O',
   bottom: 'M',
 };
+
+export const ROOT_DIAGRAM_CODES: Record<RootNotation, string> = {
+  IDEF0: 'A-0',
+  DFD: 'A-0D',
+  IDEF3: '0I3',
+};
+
+export function diagramsRootFirst(model: ProcessModel): Diagram[] {
+  const root = model.diagrams.find((diagram) => diagram.id === model.root);
+  return root ? [root, ...model.diagrams.filter((diagram) => diagram.id !== root.id)] : model.diagrams;
+}
 
 function sortEndsForIcom(ends: End[]): End[] {
   return [...ends].sort((a, b) => {
@@ -69,11 +80,10 @@ export function deriveDisplayCodes(model: ProcessModel): DerivedDisplayCodes {
 
   const root = diagramMap.get(model.root);
   if (root) {
-    diagramCodes[root.id] = 'A-0';
-    const rootActivities = root.nodes.filter((n) => n.kind === 'activity');
-    rootActivities.forEach((n, idx) => {
-      nodeCodes[n.id] = idx === 0 ? 'A0' : `A${idx}`;
-    });
+    const rootCode = root.notation === 'IDEF0' || root.notation === 'DFD' || root.notation === 'IDEF3'
+      ? ROOT_DIAGRAM_CODES[root.notation]
+      : root.title;
+    diagramCodes[root.id] = rootCode;
 
     const visited = new Set<DiagramId>([root.id]);
 
@@ -114,15 +124,16 @@ export function deriveDisplayCodes(model: ProcessModel): DerivedDisplayCodes {
           }
         } else if (n.kind === 'process') {
           procIdx += 1;
-          const local = `${procIdx}`;
-          nodeCodes[n.id] = prefix ? `${prefix}.${local}` : `P${procIdx}`;
+          const isDfdRoot = diagramId === root.id && root.notation === 'DFD';
+          nodeCodes[n.id] = isDfdRoot ? String(procIdx - 1) : `${prefix}.${procIdx}`;
           const childId = decompByParentNode.get(n.id);
           if (childId && !visited.has(childId)) {
             visited.add(childId);
             const childDiag = diagramMap.get(childId);
             if (childDiag) {
-              diagramCodes[childId] = `${diagramCodes[diagramId] ?? prefix}.${procIdx}`;
-              traverse(childId, `${diagramCodes[diagramId] ?? prefix}.${procIdx}`);
+              const childCode = isDfdRoot ? `A${procIdx - 1}D` : `${prefix}.${procIdx}`;
+              diagramCodes[childId] = childCode;
+              traverse(childId, childCode);
             }
           }
         } else if (n.kind === 'external') {
@@ -160,7 +171,7 @@ export function deriveDisplayCodes(model: ProcessModel): DerivedDisplayCodes {
       }
     };
 
-    traverse(root.id, 'A0');
+    traverse(root.id, root.notation === 'IDEF0' ? 'A0' : rootCode);
   }
 
   // Assign FEO, Node Tree, TEXT_ONLY, and ORG_CHART diagram codes

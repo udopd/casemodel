@@ -1,7 +1,7 @@
 'use client';
 
-import { memo, useRef } from 'react';
-import { BaseEdge, EdgeLabelRenderer, type Edge, type EdgeProps } from '@xyflow/react';
+import { memo, useRef, useState } from 'react';
+import { BaseEdge, EdgeLabelRenderer, useReactFlow, type Edge, type EdgeProps } from '@xyflow/react';
 import {
   closestPointOnPolyline,
   computeSquigglePath,
@@ -11,7 +11,9 @@ import {
 } from '../../../core/layout/router';
 import type { Point } from '../../../core/schema/common/primitives';
 import type { DiagramId, RelationId } from '../../../core/schema/common/ids';
+import { asEntityId } from '../../../core/schema/common/ids';
 import { useWorkbenchRuntime } from '../../bpwin/WorkbenchContext';
+import styles from '../canvas.module.css';
 
 export interface BpwinEdgeData extends Record<string, unknown> {
   diagramId: DiagramId;
@@ -69,6 +71,9 @@ export const BpwinEdgeView = memo(function BpwinEdgeView({
   selected,
 }: EdgeProps<BpwinFlowEdge>) {
   const { store } = useWorkbenchRuntime();
+  const rf = useReactFlow();
+  const [liveLabelPos, setLiveLabelPos] = useState<Point | null>(null);
+  const [livePts, setLivePts] = useState<Point[] | null>(null);
   const dragStartRef = useRef<{ mx: number; my: number; lx: number; ly: number } | null>(null);
   const segDragRef = useRef<{
     segIdx: number;
@@ -87,23 +92,22 @@ export const BpwinEdgeView = memo(function BpwinEdgeView({
           { x: targetX, y: targetY },
         ];
 
-  const hops = data?.showCrossingHops ? data.crossingHops ?? [] : [];
-  const pathD = polylineToSvgPathWithHops(pts, hops);
+  const activePts = livePts ?? pts;
+  const hops = livePts ? [] : data?.showCrossingHops ? data.crossingHops ?? [] : [];
+  const pathD = polylineToSvgPathWithHops(activePts, hops);
 
   const stroke = data?.hasError
     ? '#DC2626'
     : data?.hasWarning
       ? '#D97706'
-      : selected
-        ? '#0A246A'
-        : data?.stroke ?? '#111827';
-  const strokeWidth = selected ? (data?.lineWidth ?? 1.5) + 0.8 : (data?.lineWidth ?? 1.5);
+      : data?.stroke ?? '#000000';
+  const strokeWidth = data?.lineWidth ?? 1.5;
   const isDashed = data?.relationKind === 'relational';
 
-  const tip = pts[pts.length - 1]!;
-  const prev = pts[pts.length - 2]!;
-  const start = pts[0]!;
-  const startNext = pts[1]!;
+  const tip = activePts[activePts.length - 1]!;
+  const prev = activePts[activePts.length - 2]!;
+  const start = activePts[0]!;
+  const startNext = activePts[1]!;
 
   const head1 =
     data?.relationKind !== 'relational' && data?.relationKind !== 'orgLink'
@@ -115,15 +119,16 @@ export const BpwinEdgeView = memo(function BpwinEdgeView({
       ? buildArrowheadD(start, startNext, 9, 0)
       : '';
 
-  const mid = polylineMidpoint(pts);
+  const mid = polylineMidpoint(activePts);
   const labelPos = data?.labelAt ?? { x: mid.x, y: mid.y - 16 };
-  const anchorOnLine = closestPointOnPolyline(pts, labelPos);
+  const effectiveLabelPos = liveLabelPos ?? labelPos;
+  const anchorOnLine = closestPointOnPolyline(activePts, effectiveLabelPos);
   const showSquiggle =
-    Boolean(data?.showSquiggle) && (data?.squiggleEnabledGlobally ?? true);
-  const squiggleD = showSquiggle ? computeSquigglePath(anchorOnLine, labelPos) : '';
+    (Boolean(data?.showSquiggle) || liveLabelPos !== null) && (data?.squiggleEnabledGlobally ?? true);
+  const squiggleD = showSquiggle ? computeSquigglePath(anchorOnLine, effectiveLabelPos) : '';
 
   const handleLabelPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!data) return;
+    if (!data || e.button !== 0 || !e.isPrimary || store.getState().activeTool !== 'select') return;
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     dragStartRef.current = {
@@ -134,14 +139,31 @@ export const BpwinEdgeView = memo(function BpwinEdgeView({
     };
   };
 
+  const handleLabelPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const startDrag = dragStartRef.current;
+    if (!startDrag) return;
+    const zoom = rf.getZoom() || 1;
+    const dx = (e.clientX - startDrag.mx) / zoom;
+    const dy = (e.clientY - startDrag.my) / zoom;
+    if (Math.hypot(dx, dy) < 3 && liveLabelPos === null) return;
+    setLiveLabelPos({
+      x: Math.round(startDrag.lx + dx),
+      y: Math.round(startDrag.ly + dy),
+    });
+  };
+
   const handleLabelPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragStartRef.current || !data) return;
     const startDrag = dragStartRef.current;
     dragStartRef.current = null;
-    const zoom = store.getState().zoomPercent / 100;
+    setLiveLabelPos(null);
+    const zoom = rf.getZoom() || 1;
     const dx = (e.clientX - startDrag.mx) / zoom;
     const dy = (e.clientY - startDrag.my) / zoom;
-    if (Math.hypot(dx, dy) < 4) return;
+    if (Math.hypot(dx, dy) < 4) {
+      store.getState().setSelection(data.diagramId, [asEntityId(data.relationId)]);
+      return;
+    }
     store.getState().dispatchCommand({
       kind: 'updateRelation',
       diagram: data.diagramId,
@@ -156,17 +178,60 @@ export const BpwinEdgeView = memo(function BpwinEdgeView({
     });
   };
 
-  // Interactive segment drag handles for selected edges (interior segments 1 .. pts.length-3)
+  const computeShiftedPts = (
+    sd: NonNullable<typeof segDragRef.current>,
+    delta: number,
+  ): Point[] => {
+    if (sd.segIdx === -1) {
+      const p0 = sd.pts[0]!;
+      const p1 = sd.pts[1]!;
+      if (sd.isHoriz) {
+        const xA = Math.round(p0.x + (p1.x - p0.x) * 0.25);
+        const xB = Math.round(p0.x + (p1.x - p0.x) * 0.75);
+        return [
+          p0,
+          { x: xA, y: p0.y },
+          { x: xA, y: Math.round(p0.y + delta) },
+          { x: xB, y: Math.round(p1.y + delta) },
+          { x: xB, y: p1.y },
+          p1,
+        ];
+      }
+      const yA = Math.round(p0.y + (p1.y - p0.y) * 0.25);
+      const yB = Math.round(p0.y + (p1.y - p0.y) * 0.75);
+      return [
+        p0,
+        { x: p0.x, y: yA },
+        { x: Math.round(p0.x + delta), y: yA },
+        { x: Math.round(p1.x + delta), y: yB },
+        { x: p1.x, y: yB },
+        p1,
+      ];
+    }
+    const nextPts = sd.pts.map((p) => ({ ...p }));
+    const pA = nextPts[sd.segIdx]!;
+    const pB = nextPts[sd.segIdx + 1]!;
+    if (sd.isHoriz) {
+      pA.y += delta;
+      pB.y += delta;
+    } else {
+      pA.x += delta;
+      pB.x += delta;
+    }
+    return nextPts;
+  };
+
+  // Interactive segment drag handles for selected edges
   const interiorSegments: {
     segIdx: number;
     mx: number;
     my: number;
     isHoriz: boolean;
   }[] = [];
-  if (selected && pts.length >= 4) {
-    for (let i = 1; i < pts.length - 2; i += 1) {
-      const p1 = pts[i]!;
-      const p2 = pts[i + 1]!;
+  if (selected && activePts.length >= 4) {
+    for (let i = 1; i < activePts.length - 2; i += 1) {
+      const p1 = activePts[i]!;
+      const p2 = activePts[i + 1]!;
       const isHoriz = Math.abs(p1.y - p2.y) < 1;
       const isVert = Math.abs(p1.x - p2.x) < 1;
       if ((isHoriz || isVert) && Math.hypot(p2.x - p1.x, p2.y - p1.y) >= 16) {
@@ -177,6 +242,19 @@ export const BpwinEdgeView = memo(function BpwinEdgeView({
           isHoriz,
         });
       }
+    }
+  } else if (selected && activePts.length === 2) {
+    const p1 = activePts[0]!;
+    const p2 = activePts[1]!;
+    const isHoriz = Math.abs(p1.y - p2.y) < 1;
+    const isVert = Math.abs(p1.x - p2.x) < 1;
+    if ((isHoriz || isVert) && Math.hypot(p2.x - p1.x, p2.y - p1.y) >= 60) {
+      interiorSegments.push({
+        segIdx: -1,
+        mx: Math.round((p1.x + p2.x) / 2),
+        my: Math.round((p1.y + p2.y) / 2),
+        isHoriz,
+      });
     }
   }
 
@@ -199,7 +277,7 @@ export const BpwinEdgeView = memo(function BpwinEdgeView({
         <path
           d={squiggleD}
           fill="none"
-          stroke="#475569"
+          stroke={stroke}
           strokeWidth={1}
           pointerEvents="none"
         />
@@ -233,11 +311,12 @@ export const BpwinEdgeView = memo(function BpwinEdgeView({
       {interiorSegments.map((seg) => (
         <rect
           key={`seg-${seg.segIdx}`}
-          x={seg.mx - 5}
-          y={seg.my - 5}
-          width={10}
-          height={10}
-          fill="#2563EB"
+          data-testid={`edge-seg-handle-${data?.relationId ?? id}-${seg.segIdx}`}
+          x={seg.mx - 3}
+          y={seg.my - 3}
+          width={6}
+          height={6}
+          fill={stroke}
           stroke="#FFFFFF"
           strokeWidth={1.2}
           style={{ cursor: seg.isHoriz ? 'ns-resize' : 'ew-resize', pointerEvents: 'all' }}
@@ -251,25 +330,26 @@ export const BpwinEdgeView = memo(function BpwinEdgeView({
               pts: pts.map((p) => ({ ...p })),
             };
           }}
+          onPointerMove={(ev) => {
+            const sd = segDragRef.current;
+            if (!sd) return;
+            const zoom = rf.getZoom() || 1;
+            const delta = Math.round(
+              ((sd.isHoriz ? ev.clientY : ev.clientX) - sd.startClient) / zoom,
+            );
+            setLivePts(computeShiftedPts(sd, delta));
+          }}
           onPointerUp={(ev) => {
             if (!segDragRef.current || !data) return;
             const sd = segDragRef.current;
             segDragRef.current = null;
-            const zoom = store.getState().zoomPercent / 100;
+            setLivePts(null);
+            const zoom = rf.getZoom() || 1;
             const delta = Math.round(
               ((sd.isHoriz ? ev.clientY : ev.clientX) - sd.startClient) / zoom,
             );
             if (Math.abs(delta) < 3) return;
-            const nextPts = sd.pts.map((p) => ({ ...p }));
-            const pA = nextPts[sd.segIdx]!;
-            const pB = nextPts[sd.segIdx + 1]!;
-            if (sd.isHoriz) {
-              pA.y += delta;
-              pB.y += delta;
-            } else {
-              pA.x += delta;
-              pB.x += delta;
-            }
+            const nextPts = computeShiftedPts(sd, delta);
             const waypoints = nextPts.slice(1, -1);
             store.getState().dispatchCommand({
               kind: 'updateRelation',
@@ -278,14 +358,26 @@ export const BpwinEdgeView = memo(function BpwinEdgeView({
               patch: { waypoints },
             });
           }}
+          onLostPointerCapture={() => {
+            segDragRef.current = null;
+            setLivePts(null);
+          }}
         />
       ))}
 
       {data?.label && (
         <EdgeLabelRenderer>
           <div
+            data-canvas-relation={data.relationId}
+            data-selected={Boolean(selected)}
+            data-invalid={Boolean(data.hasError)}
             onPointerDown={handleLabelPointerDown}
+            onPointerMove={handleLabelPointerMove}
             onPointerUp={handleLabelPointerUp}
+            onLostPointerCapture={() => {
+              dragStartRef.current = null;
+              setLiveLabelPos(null);
+            }}
             onDoubleClick={(e) => {
               e.stopPropagation();
               store.getState().setActiveDialog({
@@ -296,16 +388,11 @@ export const BpwinEdgeView = memo(function BpwinEdgeView({
             }}
             style={{
               position: 'absolute',
-              transform: `translate(-50%, -50%) translate(${labelPos.x}px, ${labelPos.y}px)`,
+              transform: `translate(-50%, -50%) translate(${effectiveLabelPos.x}px, ${effectiveLabelPos.y}px)`,
               pointerEvents: 'all',
+              color: selected ? undefined : stroke,
             }}
-            className={`px-1 py-0.5 text-[11px] rounded-[2px] border cursor-move select-none whitespace-nowrap ${
-              selected
-                ? 'bg-blue-50 border-blue-700 text-blue-950 font-semibold'
-                : data.hasError
-                  ? 'bg-red-50 border-red-400 text-red-900'
-                  : 'bg-white/95 border-slate-300 text-slate-900'
-            }`}
+            className={`${styles.arrowLabel} nodrag nopan`}
           >
             {data.label}
           </div>

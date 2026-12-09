@@ -1,0 +1,140 @@
+.desktop {
+  min-height: 100dvh;
+  background: #aaa;
+}
+
+.shell {
+  display: grid;
+  grid-template-rows: 24px 26px 24px 24px minmax(0, 1fr) 19px;
+  min-height: 100dvh;
+  background: #f0f0f0;
+  color: #000;
+  font: 12px Tahoma, "Segoe UI", sans-serif;
+}
+
+.windowTitle, .menubar, .toolband {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 5px;
+  border-bottom: 1px solid #a1a1a1;
+}
+
+.windowTitle { background: #f5f3f6; }
+.appIcon { width: 16px; height: 16px; background: url("/icons/bpwin-application.png") center / contain no-repeat; }
+.toolband { gap: 3px; }
+.toolband > span { opacity: .48; }
+.toolband button { display: grid; place-items: center; width: 20px; height: 20px; }
+.workspace { background: #aaa; }
+.emptyExplorer { width: min(180px, 42vw); height: 100%; background: white; border: 5px ridge #e4e4e4; }
+.status { padding-inline: 4px; border-top: 1px solid #bbb; }
+
+.content {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.content fieldset {
+  min-width: 0;
+  padding: 3px 9px 6px;
+  border: 1px groove #eee;
+}
+
+.content legend {
+  padding: 0 4px;
+}
+
+.content label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 21px;
+}
+
+.content label:has(:disabled) {
+  color: #595959;
+}
+
+.content input:not([type]) {
+  flex: 1;
+  padding-inline: 4px;
+}
+
+.content input:disabled {
+  background: var(--bpwin-face);
+}
+
+.indent {
+  margin: 2px 0 4px 19px;
+}
+
+.indent fieldset {
+  margin: 4px 0 7px;
+}
+
+.mart {
+  min-height: 21px;
+  margin-left: 18px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.actions, .links {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.actions button {
+  flex: 1 1 64px;
+  min-height: 23px;
+}
+
+.links button {
+  text-decoration: underline;
+  color: var(--bpwin-selection);
+  cursor: pointer;
+}
+
+.content [role=alert] {
+  color: #820000;
+}
+
+.general h2 {
+  position: relative;
+  width: fit-content;
+  padding: 3px 10px;
+  border: 1px outset var(--bpwin-highlight);
+  border-bottom: 0;
+  background: var(--bpwin-face);
+}
+
+.general > div {
+  display: grid;
+  gap: 9px;
+  margin-top: -1px;
+  padding: 12px;
+  min-height: min(320px, 42vh);
+  align-content: start;
+  border: 1px outset var(--bpwin-highlight);
+}
+
+.general label {
+  display: grid;
+  grid-template-columns: minmax(76px, 35%) minmax(0, 1fr);
+}
+
+.general :is(input, textarea, select) {
+  width: 100%;
+  padding: 3px;
+}
+
+.general ~ .actions {
+  justify-content: flex-end;
+}
+
+.general ~ .actions button {
+  flex: 0 1 80px;
+}

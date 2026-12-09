@@ -1,14 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
-import {
-  asEntityId,
-  nodeIdSchema,
-  type BoundaryId,
-  type NodeId,
-  type RelationId,
-} from '../../core/schema/common/ids';
-import type { DeleteTarget } from '../../core/schema/commands/actions';
+import { useEffect, useRef, useState } from 'react';
+import type { NodeId, RelationId } from '../../core/schema/common/ids';
 import {
   AboutDialog,
   AddTextOnlyDialog,
@@ -28,6 +21,7 @@ import { AbcCostingDialog } from './dialogs/AbcCostingDialog';
 import { DiagramManagerDialog } from './dialogs/DiagramManagerDialog';
 import { EntityAttributeDialog } from './dialogs/EntityAttributeDialog';
 import { ModelSplitMergeDialog } from './dialogs/ModelSplitMergeDialog';
+import { ModelMartDialog } from './dialogs/ModelMartDialog';
 import { PrintPreviewDialog } from './dialogs/PrintPreviewDialog';
 import {
   ActivityPropertiesDialog,
@@ -44,13 +38,23 @@ import {
   SpellingCheckerDialog,
 } from './dialogs/SpellingAndPreferencesDialogs';
 import { StandardReportsDialog } from './dialogs/StandardReportsDialog';
+import { ShortcutsDialog } from './dialogs/ShortcutsDialog';
 import { UdpEditorDialog } from './dialogs/UdpEditorDialog';
 import { VisualCompareDialog } from './dialogs/VisualCompareDialog';
-import { FormattingToolbar } from './FormattingToolbar';
+import {
+  copySelectionToClipboard,
+  deleteCurrentSelection,
+  duplicateSelectedNodes,
+  nudgeSelectedNodes,
+  pasteClipboardNodes,
+  selectAllDiagramNodes,
+} from './edit-commands';
+import { FormattingToolbar, ModelMartToolbar } from './FormattingToolbar';
 import { MdiWorkspace } from './MdiWorkspace';
 import { MenuBar } from './MenuBar';
 import { ModelExplorer } from './ModelExplorer';
 import { PropertyInspector } from './PropertyInspector';
+import { resolveToolForKeyCode, stepZoomPercent } from './shortcuts';
 import { StandardToolbar } from './StandardToolbar';
 import { StatusBarDock } from './StatusBarDock';
 import { ToolPalette } from './ToolPalette';
@@ -60,6 +64,12 @@ export function BpwinWorkbench() {
   const rt = useWorkbenchRuntime();
   const { store, ids } = rt;
   const activeDialog = useWorkbenchSelector((s) => s.activeDialog);
+  const [showStandard, setShowStandard] = useState(true);
+  const [showModelMart, setShowModelMart] = useState(true);
+  const [showFormatting, setShowFormatting] = useState(false);
+  const [showExtensions, setShowExtensions] = useState(false);
+  const openFileInputRef = useRef<HTMLInputElement | null>(null);
+  const pasteCountRef = useRef(0);
 
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
@@ -67,123 +77,197 @@ export function BpwinWorkbench() {
       const inInput =
         target?.tagName === 'INPUT' ||
         target?.tagName === 'TEXTAREA' ||
-        target?.tagName === 'SELECT';
-      if (inInput) return;
+        target?.tagName === 'SELECT' ||
+        Boolean(target?.isContentEditable);
+      if (inInput || ev.defaultPrevented || store.getState().activeDialog) return;
 
       const ctrl = ev.ctrlKey || ev.metaKey;
+      const inMenu = Boolean(target?.closest('[role="menubar"], [role="menu"]'));
+      const inChromeNavigation =
+        Boolean(
+          target?.closest(
+            '[role="menubar"], [role="menu"], [role="tree"], [role="tablist"], [role="separator"]',
+          ),
+        ) || target?.tagName === 'BUTTON';
       const st = store.getState();
 
-      if (ctrl && ev.key.toLowerCase() === 'z') {
+      if (ctrl && !ev.altKey) {
+        switch (ev.code) {
+          case 'KeyN':
+            ev.preventDefault();
+            st.setActiveDialog({ kind: 'newModel' });
+            return;
+          case 'KeyO':
+            ev.preventDefault();
+            openFileInputRef.current?.click();
+            return;
+          case 'KeyP':
+            ev.preventDefault();
+            st.setActiveDialog({ kind: 'printPreview' });
+            return;
+          case 'KeyZ':
+            ev.preventDefault();
+            if (ev.shiftKey) st.redoDoc();
+            else st.undoDoc();
+            return;
+          case 'KeyY':
+            ev.preventDefault();
+            st.redoDoc();
+            return;
+          case 'KeyS':
+            ev.preventDefault();
+            void rt.triggerSaveNow();
+            return;
+          case 'KeyG':
+            ev.preventDefault();
+            st.setActiveDialog({ kind: 'goToActivity' });
+            return;
+          case 'KeyA':
+            if (inChromeNavigation) return;
+            ev.preventDefault();
+            selectAllDiagramNodes(st);
+            return;
+          case 'KeyC':
+            if (inChromeNavigation) return;
+            if (copySelectionToClipboard(st) > 0) {
+              pasteCountRef.current = 0;
+            }
+            return;
+          case 'KeyX':
+            if (inChromeNavigation) return;
+            if (copySelectionToClipboard(st) > 0) {
+              ev.preventDefault();
+              pasteCountRef.current = 0;
+              deleteCurrentSelection(st);
+            }
+            return;
+          case 'KeyV':
+            if (inChromeNavigation) return;
+            if (st.clipboard && st.clipboard.nodes.length > 0) {
+              ev.preventDefault();
+              pasteCountRef.current += 1;
+              pasteClipboardNodes(st, ids, 28 * pasteCountRef.current);
+            }
+            return;
+          case 'KeyD':
+            if (inChromeNavigation) return;
+            ev.preventDefault();
+            duplicateSelectedNodes(st, ids);
+            return;
+          case 'Equal':
+          case 'NumpadAdd':
+            ev.preventDefault();
+            st.setZoomPercent(stepZoomPercent(st.zoomPercent, 1));
+            return;
+          case 'Minus':
+          case 'NumpadSubtract':
+            ev.preventDefault();
+            st.setZoomPercent(stepZoomPercent(st.zoomPercent, -1));
+            return;
+          case 'Digit0':
+          case 'Numpad0':
+            ev.preventDefault();
+            st.setZoomPercent(100);
+            return;
+          case 'Digit1':
+          case 'Numpad1':
+            ev.preventDefault();
+            st.requestFitPage();
+            return;
+          case 'Quote':
+            ev.preventDefault();
+            st.togglePanel('grid');
+            return;
+        }
+      }
+
+      if (ev.key === 'F1' || (!ctrl && !ev.altKey && ev.shiftKey && ev.code === 'Slash' && !inMenu)) {
         ev.preventDefault();
-        if (ev.shiftKey) st.redoDoc();
-        else st.undoDoc();
-      } else if (ctrl && ev.key.toLowerCase() === 'y') {
-        ev.preventDefault();
-        st.redoDoc();
-      } else if (ctrl && ev.key.toLowerCase() === 's') {
-        ev.preventDefault();
-        void rt.triggerSaveNow();
-      } else if (ctrl && ev.key.toLowerCase() === 'g') {
-        ev.preventDefault();
-        st.setActiveDialog({ kind: 'goToActivity' });
-      } else if (ev.key === 'F7') {
+        st.setActiveDialog({ kind: 'shortcuts' });
+        return;
+      }
+
+      if (ev.key === 'F7') {
         ev.preventDefault();
         st.setActiveDialog({ kind: 'spelling' });
-      } else if (ev.key === 'F12') {
+        return;
+      }
+
+      if (ev.key === 'F12') {
         ev.preventDefault();
         void rt.triggerCheckModel();
-      } else if (ctrl && ev.key.toLowerCase() === 'c') {
+        return;
+      }
+
+      if (ev.altKey && ev.key === 'Enter') {
         const sel = st.selection;
         const diag = st.doc.models[0].diagrams.find((d) => d.id === sel?.diagramId);
-        if (sel && diag) {
-          const pickedNodes = diag.nodes
-            .filter((n) => sel.ids.includes(asEntityId(n.id)))
-            .map((n) => ({
-              node: structuredClone(n),
-              bounds: st.doc.presentation.nodes[n.id]?.bounds ?? {
-                x: 160,
-                y: 160,
-                width: 168,
-                height: 96,
-              },
-            }));
-          if (pickedNodes.length > 0) {
-            st.setClipboard({ nodes: pickedNodes, relations: [] });
+        const firstId = sel?.ids[0];
+        if (sel && diag && firstId) {
+          if (diag.nodes.some((n) => n.id === firstId)) {
+            ev.preventDefault();
+            st.setActiveDialog({ kind: 'nodeProps', diagramId: diag.id, nodeId: firstId as NodeId });
+          } else if (diag.relations.some((r) => r.id === firstId)) {
+            ev.preventDefault();
+            st.setActiveDialog({ kind: 'relationProps', diagramId: diag.id, relationId: firstId as RelationId });
           }
         }
-      } else if (ctrl && ev.key.toLowerCase() === 'v') {
-        const clip = st.clipboard;
-        if (clip && clip.nodes.length > 0) {
+        return;
+      }
+
+      if ((ev.key === 'Delete' || ev.key === 'Backspace') && !inChromeNavigation) {
+        if (deleteCurrentSelection(st)) {
           ev.preventDefault();
-          const diagId = st.activeWindowId;
-          const diag = st.doc.models[0].diagrams.find((d) => d.id === diagId);
-          if (!diag) return;
-          const items = clip.nodes
-            .filter((item) => {
-              if (diag.notation === 'IDEF0' || diag.notation === 'FEO') {
-                return item.node.kind === 'activity' || item.node.kind === 'note';
-              }
-              if (diag.notation === 'DFD') {
-                return (
-                  item.node.kind === 'process' ||
-                  item.node.kind === 'external' ||
-                  item.node.kind === 'store' ||
-                  item.node.kind === 'note'
-                );
-              }
-              return true;
-            })
-            .map((item) => ({
-              node: {
-                ...structuredClone(item.node),
-                id: nodeIdSchema.parse(ids.nextId('node')),
-              },
-              bounds: {
-                ...item.bounds,
-                x: item.bounds.x + 28,
-                y: item.bounds.y + 28,
-              },
-            }));
-          if (items.length > 0) {
-            st.dispatchCommand({
-              kind: 'pasteNodes',
-              diagram: diagId,
-              nodes: items,
-              relations: [],
-              networks: [],
-              newConcepts: [],
-            });
-          }
         }
-      } else if (ev.key === 'Delete' || ev.key === 'Backspace') {
-        const sel = st.selection;
-        const diag = st.doc.models[0].diagrams.find((d) => d.id === sel?.diagramId);
-        if (!sel || !diag || sel.ids.length === 0) return;
-        const targets: DeleteTarget[] = [];
-        for (const id of sel.ids) {
-          if (diag.nodes.some((n) => n.id === id)) targets.push({ node: id as NodeId });
-          else if (diag.relations.some((r) => r.id === id))
-            targets.push({ relation: id as RelationId });
-          else if (diag.boundaries.some((b) => b.id === id))
-            targets.push({ boundary: id as BoundaryId });
-        }
-        if (targets.length > 0) {
-          ev.preventDefault();
-          st.dispatchCommand({
-            kind: 'deleteSelection',
-            diagram: diag.id,
-            targets,
-            descendants: 'cascade',
-          });
-          st.setSelection(diag.id, []);
-        }
-      } else if (ev.key === 'F2') {
+        return;
+      }
+
+      if (ev.key === 'F2') {
         const sel = st.selection;
         const diag = st.doc.models[0].diagrams.find((d) => d.id === sel?.diagramId);
         const selNodeId = sel?.ids[0];
         if (sel && diag && selNodeId && diag.nodes.some((n) => n.id === selNodeId)) {
           ev.preventDefault();
           st.setInlineEditingNodeId(selNodeId as NodeId);
+        }
+        return;
+      }
+
+      if (ctrl || ev.altKey || inMenu) return;
+
+      if (ev.shiftKey && ev.code === 'Digit1') {
+        ev.preventDefault();
+        st.requestFitPage();
+        return;
+      }
+
+      if (ev.shiftKey && ev.code === 'KeyG') {
+        ev.preventDefault();
+        st.togglePanel('grid');
+        return;
+      }
+
+      if (
+        !inChromeNavigation &&
+        (ev.key === 'ArrowUp' || ev.key === 'ArrowDown' || ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') &&
+        (!target || target === document.body || Boolean(target.closest('[data-testid^="canvas-"]')))
+      ) {
+        const step = st.snapToGrid ? (ev.shiftKey ? 36 : 12) : ev.shiftKey ? 10 : 2;
+        const dx = ev.key === 'ArrowLeft' ? -step : ev.key === 'ArrowRight' ? step : 0;
+        const dy = ev.key === 'ArrowUp' ? -step : ev.key === 'ArrowDown' ? step : 0;
+        if (nudgeSelectedNodes(st, dx, dy)) {
+          ev.preventDefault();
+        }
+        return;
+      }
+
+      if (!ev.shiftKey) {
+        const activeDiagram = st.doc.models[0].diagrams.find((d) => d.id === st.activeWindowId);
+        if (!activeDiagram) return;
+        const tool = resolveToolForKeyCode(ev.code, activeDiagram.notation);
+        if (tool) {
+          ev.preventDefault();
+          st.setActiveTool(tool);
         }
       }
     };
@@ -197,14 +281,28 @@ export function BpwinWorkbench() {
   return (
     <div
       data-testid="bpwin-workbench"
-      className="h-screen w-screen flex flex-col overflow-hidden bg-[#D4D0C8]"
+      className="h-screen w-screen flex flex-col overflow-hidden bpwin-desktop"
     >
-      <MenuBar />
-      <StandardToolbar />
-      <FormattingToolbar />
+      <MenuBar
+        showStandard={showStandard}
+        showModelMart={showModelMart}
+        showFormatting={showFormatting}
+        showExtensions={showExtensions}
+        onToggleStandard={() => setShowStandard((current) => !current)}
+        onToggleModelMart={() => setShowModelMart((current) => !current)}
+        onToggleFormatting={() => setShowFormatting((current) => !current)}
+        onToggleExtensions={() => setShowExtensions((current) => !current)}
+      />
+      <ToolPalette showExtensions={showExtensions} />
+      <StandardToolbar
+        visible={showStandard}
+        showExtensions={showExtensions}
+        onToggleModelMart={() => setShowModelMart((current) => !current)}
+      />
+      {showModelMart && <ModelMartToolbar />}
+      {showFormatting && <FormattingToolbar />}
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        <ToolPalette />
         <ModelExplorer />
         <MdiWorkspace />
         <PropertyInspector />
@@ -219,15 +317,19 @@ export function BpwinWorkbench() {
       )}
       {activeDialog?.kind === 'nodeProps' && (
         <ActivityPropertiesDialog
+          key={activeDialog.nodeId}
           diagramId={activeDialog.diagramId}
           nodeId={activeDialog.nodeId}
+          initialTab={activeDialog.initialTab}
           onClose={closeDialog}
         />
       )}
       {activeDialog?.kind === 'relationProps' && (
         <ArrowPropertiesDialog
+          key={activeDialog.relationId}
           diagramId={activeDialog.diagramId}
           relationId={activeDialog.relationId}
+          initialTab={activeDialog.initialTab}
           onClose={closeDialog}
         />
       )}
@@ -257,6 +359,18 @@ export function BpwinWorkbench() {
         <ImportConflictDialog imported={activeDialog.imported} onClose={closeDialog} />
       )}
       {activeDialog?.kind === 'about' && <AboutDialog onClose={closeDialog} />}
+      {activeDialog?.kind === 'shortcuts' && <ShortcutsDialog onClose={closeDialog} />}
+      <input
+        ref={openFileInputRef}
+        hidden
+        type="file"
+        accept=".json,.bpw.json,.idl,.bpx,.xml"
+        onChange={(ev) => {
+          const file = ev.target.files?.[0];
+          ev.target.value = '';
+          if (file) void rt.triggerImportFile(file);
+        }}
+      />
       {activeDialog?.kind === 'abcCosting' && <AbcCostingDialog onClose={closeDialog} />}
       {activeDialog?.kind === 'rolesSwimLanes' && (
         <RolesAndSwimLanesDialog onClose={closeDialog} />
@@ -265,6 +379,7 @@ export function BpwinWorkbench() {
       {activeDialog?.kind === 'rtb' && <ReportTemplateBuilderDialog onClose={closeDialog} />}
       {activeDialog?.kind === 'printPreview' && <PrintPreviewDialog onClose={closeDialog} />}
       {activeDialog?.kind === 'splitMerge' && <ModelSplitMergeDialog onClose={closeDialog} />}
+      {activeDialog?.kind === 'modelMart' && <ModelMartDialog onClose={closeDialog} />}
       {activeDialog?.kind === 'addTextOnly' && <AddTextOnlyDialog onClose={closeDialog} />}
       {activeDialog?.kind === 'diagramManager' && <DiagramManagerDialog onClose={closeDialog} />}
       {activeDialog?.kind === 'entityEditor' && (

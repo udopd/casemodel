@@ -9,8 +9,11 @@ test.describe('AllFusion Process Modeler Full Parity E2E', () => {
 
     await page.goto('/editor/?demo=1');
     await expect(page.getByTestId('bpwin-workbench')).toBeVisible();
+    await page.getByTestId('menubar-view').click();
+    await page.getByTestId('menu-view-tool-extensions').click();
 
     // 1. Open DFD diagram (A1), verify Swim Lanes overlay, toggle Yourdon/DeMarco style
+    await page.getByTestId('explorer-tab-diagrams').click();
     const dfdExplorerItem = page.locator('[data-testid^="explorer-diag-"]').filter({ hasText: 'DFD' }).first();
     await dfdExplorerItem.click();
     await expect(page.getByTestId('swim-lane-overlay')).toBeVisible();
@@ -32,7 +35,7 @@ test.describe('AllFusion Process Modeler Full Parity E2E', () => {
     await page.getByTestId('abc-new-cc-name').fill('Оборудование');
     await page.getByTestId('abc-add-cc-btn').click();
     await expect(page.getByTestId('dialog-abc')).toContainText('Оборудование');
-    await page.getByTestId('dialog-abc').getByRole('button', { name: 'Закрыть' }).click();
+    await page.getByTestId('dialog-abc').getByRole('button', { name: 'Закрыть', exact: true }).click();
     await page.getByTestId('toolbar-abc-overlay').click();
 
     // 3. Open UDP Editor, add an activity UDP, assign value in Activity Properties UDP tab
@@ -41,7 +44,7 @@ test.describe('AllFusion Process Modeler Full Parity E2E', () => {
     await page.getByTestId('udp-new-name').fill('Критичность');
     await page.getByTestId('udp-add-btn').click();
     await expect(page.getByTestId('dialog-udp')).toContainText('Критичность');
-    await page.getByTestId('dialog-udp').getByRole('button', { name: 'Закрыть' }).click();
+    await page.getByTestId('dialog-udp').getByRole('button', { name: 'Закрыть', exact: true }).click();
 
     // Switch back to A-0 and double-click A0 activity
     await page.locator('[data-testid^="explorer-diag-"]').first().click();
@@ -92,7 +95,7 @@ test.describe('AllFusion Process Modeler Full Parity E2E', () => {
       page.getByTestId('rtb-export-csv').click(),
     ]);
     expect(csvDl.suggestedFilename()).toMatch(/\.csv$/);
-    await page.getByTestId('dialog-rtb').getByRole('button', { name: 'Закрыть' }).click();
+    await page.getByTestId('dialog-rtb').getByRole('button', { name: 'Закрыть', exact: true }).click();
 
     // 6. Export .idl & .bpx via File menu
     await page.getByTestId('menubar-file').click();
@@ -117,7 +120,7 @@ test.describe('AllFusion Process Modeler Full Parity E2E', () => {
       'data-active',
       'true',
     );
-    await page.getByTestId('dialog-print-preview').getByRole('button', { name: 'Закрыть' }).click();
+    await page.getByTestId('dialog-print-preview').getByRole('button', { name: 'Закрыть', exact: true }).click();
 
     // 8. Cascade MDI child windows, drag bottom-right resize handle + Floating Tool Palette toggle
     await page.getByTestId('menubar-window').click();

@@ -1,0 +1,112 @@
+.frame[open] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  height: fit-content;
+  max-width: calc(100vw - 8px);
+  max-height: calc(100dvh - 8px);
+  padding: 0;
+  border: 1px solid #a0a0a0;
+  border-radius: 7px;
+  background: #f0f0f0;
+  color: #000;
+  box-shadow: 0 12px 32px #0004;
+  font: 12px/1.35 Tahoma, "Segoe UI", Inter, sans-serif;
+  overscroll-behavior: contain;
+}
+
+.frame::backdrop {
+  background: transparent;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 6px;
+  background: #f7f1f5;
+  color: #000;
+  user-select: none;
+  touch-action: none;
+  font-weight: normal;
+}
+
+.caption button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 18px;
+  height: 17px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+}
+
+.caption button:hover { background: #e5dfe3; }
+
+.body {
+  overflow: auto;
+  padding: 12px;
+  overscroll-behavior: contain;
+}
+
+.body :is(input, select, textarea, button) {
+  font-family: inherit;
+  font-size: 12px;
+  border-radius: 0;
+}
+
+.body :global(.bpwin-btn) {
+  border: 1px outset #ddd;
+  background: #f0f0f0;
+}
+
+.body :global(.bpwin-btn):hover:not(:disabled) {
+  background: #e8e8e8;
+}
+
+.body :is(input:not([type=checkbox], [type=radio], [type=range]), select) {
+  min-height: 22px;
+  min-width: 0;
+}
+
+.body > div:last-child:has(> button) {
+  flex-wrap: wrap;
+}
+
+.body > div:last-child > button {
+  min-width: 75px;
+  min-height: 23px;
+  font-weight: normal;
+}
+
+.frame button[data-default]:enabled {
+  outline: 1px solid #444;
+}
+
+.body :global(.bpwin-notation-options) {
+  display: grid;
+  gap: 2px;
+  padding: 2px 8px 5px;
+  border: 1px groove #eee;
+}
+
+.body :global(.bpwin-notation-options) legend { padding-inline: 3px; }
+
+.frame button:focus-visible {
+  outline: 1px dotted currentColor;
+  outline-offset: -4px;
+}
+
+@media (max-width: 480px) {
+  .body :global(.grid-cols-2) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

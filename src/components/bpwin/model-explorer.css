@@ -1,0 +1,178 @@
+.bp-explorer {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  max-width: 48vw;
+  padding: 1px 5px 2px 2px;
+  background: var(--bpwin-face);
+  color: #000;
+  font: 11px/16px Tahoma, 'Segoe UI', sans-serif;
+  user-select: none;
+}
+.be-grip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 13px;
+}
+.be-grip::before {
+  content: '';
+  flex: 1;
+  height: 5px;
+  background: linear-gradient(#fff 1px, #aaa 1px 2px, transparent 2px 3px, #fff 3px 4px, #aaa 4px);
+}
+.be-grip button {
+  width: 11px;
+  height: 11px;
+  font:
+    bold 13px/10px Arial,
+    sans-serif;
+}
+.be-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px;
+}
+.be-row {
+  display: flex;
+  align-items: center;
+  height: 16px;
+  width: max-content;
+  min-width: 100%;
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+}
+.be-space,
+.be-line,
+.be-elbow,
+.be-toggle {
+  position: relative;
+  width: 16px;
+  height: 100%;
+}
+.be-line::before,
+.be-elbow::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 8px;
+  border-left: 1px dotted #888;
+}
+.be-elbow[data-last='true']::before {
+  bottom: 50%;
+}
+.be-elbow::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  width: 25px;
+  border-top: 1px dotted #888;
+}
+.be-toggle {
+  display: grid;
+  place-items: center;
+}
+.be-toggle b {
+  background: white;
+  border: 1px solid #777;
+  width: 9px;
+  height: 9px;
+  text-align: center;
+  font:
+    11px/7px Arial,
+    sans-serif;
+}
+.be-icon {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin-right: 1px;
+  background: url('/icons/bpwin-explorer.png') no-repeat;
+  image-rendering: pixelated;
+}
+.be-model { background-position: 0 0; }
+.be-folder { background-position: -16px 0; }
+.be-activity { background-position: -32px 0; }
+.be-activity[data-decomposed='true'] { background-position: -48px 0; }
+.be-diagram { background-position: -64px 0; }
+.be-object { background-position: -80px 0; }
+.be-objects-tab { background-position: -96px 0; }
+.be-label {
+  padding: 0 2px;
+}
+.be-row[aria-selected='true'] .be-label {
+  background: #d4d0c8;
+}
+.be-row:focus .be-label {
+  background: #0a246a;
+  color: white;
+  outline: 1px dotted white;
+  outline-offset: -1px;
+}
+.be-tabs {
+  display: flex;
+  align-items: start;
+  padding: 0 1px 2px;
+}
+.be-tabs button {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 4px;
+  border: 1px solid;
+  border-color: #aaa #808080 #808080 white;
+  border-radius: 0 0 3px 3px;
+}
+.be-tabs .be-icon {
+  display: inline-block;
+  vertical-align: middle;
+  transform: scale(0.85);
+}
+.be-tabs button[aria-selected='true'] {
+  border-top-color: #f0f0f0;
+  padding-bottom: 3px;
+  box-shadow: 1px 1px #555;
+}
+.be-split {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 4px;
+  cursor: col-resize;
+  touch-action: none;
+  border-inline: 1px solid;
+  border-color: white #aaa;
+}
+.be-split:focus-visible {
+  outline: 1px dotted black;
+  outline-offset: -1px;
+}
+.be-menu {
+  position: fixed;
+  z-index: 5000;
+  width: 200px;
+  padding: 2px;
+}
+.be-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 3px 14px;
+}
+.be-menu button:focus,
+.be-menu button:hover {
+  color: white;
+  background: #0a246a;
+}
+@media (forced-colors: active) {
+  .be-row:focus .be-label,
+  .be-tabs button[aria-selected='true'] {
+    outline: 2px solid Highlight;
+  }
+}

@@ -1,4 +1,4 @@
-import { createDefaultPagePresentation, KIT_DIAGRAM_RECT } from '../layout/kit-frame';
+import { createDefaultPagePresentation, createRootPagePresentation, KIT_DIAGRAM_RECT } from '../layout/kit-frame';
 import { defaultNodeSize } from '../layout/placement';
 import type { IdGeneratorPort } from '../ports/jobs';
 import {
@@ -16,9 +16,11 @@ import {
   relationIdSchema,
   vertexIdSchema,
 } from '../schema/common/ids';
+import type { Node, RootNotation } from '../schema/process/diagram';
 import type { ProjectDocument } from '../schema/project';
 
 export const APP_VERSION = '1.0.0-bpwin';
+export type { RootNotation } from '../schema/process/diagram';
 
 export interface CreateProjectOptions {
   title: string;
@@ -26,6 +28,7 @@ export interface CreateProjectOptions {
   purpose: string;
   viewpoint: string;
   rootActivityName: string;
+  notation?: RootNotation;
   frameTemplate?: 'kit-ru' | 'kit-en';
   nowIso: string;
   ids: IdGeneratorPort;
@@ -35,10 +38,30 @@ export function createEmptyBpwinProject(opts: CreateProjectOptions): ProjectDocu
   const projId = projectIdSchema.parse(opts.ids.nextId('proj'));
   const modelId = modelIdSchema.parse(opts.ids.nextId('mdl'));
   const rootId = diagramIdSchema.parse(opts.ids.nextId('diag'));
-  const a0NodeId = nodeIdSchema.parse(opts.ids.nextId('node'));
+  const nodeId = nodeIdSchema.parse(opts.ids.nextId('node'));
 
-  const sz = defaultNodeSize('activity', true);
+  const notation = opts.notation ?? 'IDEF0';
   const frameTemplate = opts.frameTemplate ?? 'kit-ru';
+  const namedNode = { id: nodeId, name: opts.rootActivityName };
+  const rootNode: Node = notation === 'IDEF0'
+    ? { ...namedNode, kind: 'activity', definition: opts.purpose }
+    : notation === 'DFD'
+      ? { ...namedNode, kind: 'process', definition: opts.purpose }
+      : { ...namedNode, kind: 'uow', context: '', elaboration: '' };
+  const size = notation === 'IDEF0'
+    ? defaultNodeSize('activity', true)
+    : { width: Math.round(KIT_DIAGRAM_RECT.width / 3), height: Math.round(KIT_DIAGRAM_RECT.height * 0.28) };
+  const rootTitle = notation === 'IDEF3'
+    ? (frameTemplate === 'kit-en' ? 'Context' : 'Контекст')
+    : opts.rootActivityName;
+  const rootPage = createRootPagePresentation(
+    notation,
+    rootTitle,
+    opts.author,
+    opts.nowIso.slice(0, 10),
+    opts.title,
+    frameTemplate,
+  );
 
   return {
     format: 'casemodel.bpw',
@@ -63,16 +86,9 @@ export function createEmptyBpwinProject(opts: CreateProjectOptions): ProjectDocu
         diagrams: [
           {
             id: rootId,
-            notation: 'IDEF0',
-            title: opts.rootActivityName,
-            nodes: [
-              {
-                id: a0NodeId,
-                kind: 'activity',
-                name: opts.rootActivityName,
-                definition: opts.purpose,
-              },
-            ],
+            title: rootTitle,
+            notation,
+            nodes: [rootNode],
             relations: [],
             boundaries: [],
             networks: [],
@@ -84,12 +100,11 @@ export function createEmptyBpwinProject(opts: CreateProjectOptions): ProjectDocu
     ],
     presentation: {
       nodes: {
-        [a0NodeId]: {
+        [nodeId]: {
           bounds: {
-            x: Math.round(KIT_DIAGRAM_RECT.x + (KIT_DIAGRAM_RECT.width - sz.width) / 2),
-            y: Math.round(KIT_DIAGRAM_RECT.y + (KIT_DIAGRAM_RECT.height - sz.height) / 2),
-            width: sz.width,
-            height: sz.height,
+            x: Math.round(KIT_DIAGRAM_RECT.x + (KIT_DIAGRAM_RECT.width - size.width) / 2),
+            y: Math.round(KIT_DIAGRAM_RECT.y + (KIT_DIAGRAM_RECT.height - size.height) / 2),
+            ...size,
           },
           pinned: false,
         },
@@ -99,15 +114,7 @@ export function createEmptyBpwinProject(opts: CreateProjectOptions): ProjectDocu
       relations: {},
       styles: {},
       pages: {
-        [rootId]: createDefaultPagePresentation(
-          opts.rootActivityName,
-          'A-0',
-          opts.author,
-          opts.nowIso.slice(0, 10),
-          opts.title,
-          true,
-          frameTemplate,
-        ),
+        [rootId]: rootPage,
       },
     },
   };

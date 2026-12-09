@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { createEmptyBpwinProject } from '../../../core/engine/factory';
+import { createEmptyBpwinProject, type RootNotation } from '../../../core/engine/factory';
 import { KIT_DIAGRAM_RECT } from '../../../core/layout/kit-frame';
 import { defaultNodeSize } from '../../../core/layout/placement';
 import {
@@ -32,6 +32,7 @@ import type { ProjectDocument } from '../../../core/schema/project';
 import { CATALOG } from '../../../i18n/catalog';
 import { useWorkbenchRuntime, useWorkbenchSelector } from '../WorkbenchContext';
 import { DialogFrame } from './DialogFrame';
+import { RootNotationOptions } from './RootNotationOptions';
 
 export function NewModelDialog({ onClose }: { onClose: () => void }) {
   const { store, ids, clock } = useWorkbenchRuntime();
@@ -40,16 +41,19 @@ export function NewModelDialog({ onClose }: { onClose: () => void }) {
   const [author, setAuthor] = useState(locale === 'ru' ? 'Аналитик' : 'Analyst');
   const [purpose, setPurpose] = useState('');
   const [viewpoint, setViewpoint] = useState('');
-  const [rootName, setRootName] = useState(locale === 'ru' ? 'Основная деятельность' : 'Main Process');
+  const [notation, setNotation] = useState<RootNotation>('IDEF0');
+  const [rootName, setRootName] = useState('');
+  const [configure, setConfigure] = useState(false);
   const [template, setTemplate] = useState<'kit-ru' | 'kit-en'>(locale === 'ru' ? 'kit-ru' : 'kit-en');
 
   const handleCreate = () => {
     const doc = createEmptyBpwinProject({
+      notation,
       title: title.trim() || 'Model',
       author: author.trim(),
       purpose: purpose.trim(),
       viewpoint: viewpoint.trim(),
-      rootActivityName: rootName.trim() || 'A0',
+      rootActivityName: rootName.trim(),
       frameTemplate: template,
       nowIso: clock.nowIso(),
       ids,
@@ -58,41 +62,65 @@ export function NewModelDialog({ onClose }: { onClose: () => void }) {
     onClose();
   };
 
-  return (
+  if (!configure) return (
     <DialogFrame
-      title={locale === 'ru' ? 'Создание модели BPwin (IDEF0)' : 'Create New BPwin Model (IDEF0)'}
+      key="new-model"
+      title="BPwin"
+      widthClass="w-[300px]"
       onClose={onClose}
       testId="dialog-new-model"
     >
       <div className="space-y-2">
         <div>
-          <label className="block mb-0.5 font-semibold">{locale === 'ru' ? 'Название модели' : 'Model Name'}</label>
-          <input
+          <label htmlFor="new-title" className="block mb-0.5 font-semibold">{locale === 'ru' ? 'Название модели' : 'Model Name'}</label>
+          <input id="new-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className="w-full bpwin-sunken px-2 py-1 bg-white"
           />
         </div>
+        <RootNotationOptions locale={locale} value={notation} onChange={setNotation} />
+      </div>
+      <div className="flex justify-end gap-2">
+        <button data-default type="button" onClick={() => setConfigure(true)} className="bpwin-btn px-4 py-1">
+          {CATALOG[locale].common.ok}
+        </button>
+        <button type="button" onClick={onClose} className="bpwin-btn px-4 py-1">
+          {CATALOG[locale].common.cancel}
+        </button>
+      </div>
+    </DialogFrame>
+  );
+
+  return (
+    <DialogFrame
+      key="new-model-properties"
+      title={locale === 'ru' ? 'Свойства новых моделей' : 'Properties for New Models'}
+      widthClass="w-[504px]"
+      onClose={() => setConfigure(false)}
+      testId="dialog-new-model-properties"
+    >
+      <div className="space-y-2">
+        <label className="block">
+          {locale === 'ru' ? 'Автор' : 'Author'}
+          <input data-initial-focus value={author} onChange={(e) => setAuthor(e.target.value)}
+            className="mt-0.5 w-full bpwin-sunken px-2 py-1 bg-white" />
+        </label>
         <div>
-          <label className="block mb-0.5 font-semibold">{locale === 'ru' ? 'Контекстная работа A0' : 'Context Activity A0'}</label>
-          <input
+          <label htmlFor="new-rootName" className="block mb-0.5 font-semibold">{
+            notation === 'IDEF0'
+              ? (locale === 'ru' ? 'Контекстная работа A0' : 'Context Activity A0')
+              : (locale === 'ru' ? 'Начальная работа' : 'Initial activity')
+          }</label>
+          <input id="new-rootName"
             value={rootName}
             onChange={(e) => setRootName(e.target.value)}
             className="w-full bpwin-sunken px-2 py-1 bg-white"
           />
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="block mb-0.5">{locale === 'ru' ? 'Автор' : 'Author'}</label>
-            <input
-              value={author}
-              onChange={(e) => setAuthor(e.target.value)}
-              className="w-full bpwin-sunken px-2 py-1 bg-white"
-            />
-          </div>
-          <div>
-            <label className="block mb-0.5">{locale === 'ru' ? 'Шаблон рамки' : 'Frame Template'}</label>
-            <select
+        <div>
+            <label htmlFor="new-template" className="block mb-0.5">{locale === 'ru' ? 'Шаблон рамки' : 'Frame Template'}</label>
+            <select id="new-template"
               value={template}
               onChange={(e) => setTemplate(e.target.value as 'kit-ru' | 'kit-en')}
               className="w-full bpwin-sunken px-2 py-1 bg-white"
@@ -100,19 +128,18 @@ export function NewModelDialog({ onClose }: { onClose: () => void }) {
               <option value="kit-ru">Р 50.1.028 (RU)</option>
               <option value="kit-en">FIPS 183 KIT (EN)</option>
             </select>
-          </div>
         </div>
         <div>
-          <label className="block mb-0.5">{locale === 'ru' ? 'Цель (Purpose)' : 'Purpose'}</label>
-          <input
+          <label htmlFor="new-purpose" className="block mb-0.5">{locale === 'ru' ? 'Цель (Purpose)' : 'Purpose'}</label>
+          <input id="new-purpose"
             value={purpose}
             onChange={(e) => setPurpose(e.target.value)}
             className="w-full bpwin-sunken px-2 py-1 bg-white"
           />
         </div>
         <div>
-          <label className="block mb-0.5">{locale === 'ru' ? 'Точка зрения (Viewpoint)' : 'Viewpoint'}</label>
-          <input
+          <label htmlFor="new-viewpoint" className="block mb-0.5">{locale === 'ru' ? 'Точка зрения (Viewpoint)' : 'Viewpoint'}</label>
+          <input id="new-viewpoint"
             value={viewpoint}
             onChange={(e) => setViewpoint(e.target.value)}
             className="w-full bpwin-sunken px-2 py-1 bg-white"
@@ -120,10 +147,10 @@ export function NewModelDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       <div className="flex justify-end gap-2 pt-2 border-t border-[#808080]">
-        <button type="button" onClick={handleCreate} className="bpwin-btn px-4 py-1 font-semibold">
+        <button data-default type="button" onClick={handleCreate} className="bpwin-btn px-4 py-1 font-semibold">
           {CATALOG[locale].common.ok}
         </button>
-        <button type="button" onClick={onClose} className="bpwin-btn px-4 py-1">
+        <button type="button" onClick={() => setConfigure(false)} className="bpwin-btn px-4 py-1">
           {CATALOG[locale].common.cancel}
         </button>
       </div>
@@ -310,7 +337,7 @@ export function DecomposeDialog({
       )}
       <div className="flex justify-end gap-2 pt-2 border-t border-[#808080]">
         {allowedPolicies.length > 0 && (
-          <button
+          <button data-default
             type="button"
             data-testid="decompose-confirm"
             onClick={handleConfirm}
@@ -552,7 +579,7 @@ export function CreateFeoDialog({
         />
       </div>
       <div className="flex justify-end gap-2 pt-2 border-t border-[#808080]">
-        <button type="button" onClick={handleCreate} className="bpwin-btn px-4 py-1 font-semibold">
+        <button data-default type="button" onClick={handleCreate} className="bpwin-btn px-4 py-1 font-semibold">
           {CATALOG[locale].common.ok}
         </button>
         <button type="button" onClick={onClose} className="bpwin-btn px-4 py-1">
@@ -650,7 +677,7 @@ export function CreateNodeTreeDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       <div className="flex justify-end gap-2 pt-2 border-t border-[#808080]">
-        <button type="button" onClick={handleCreate} className="bpwin-btn px-4 py-1 font-semibold">
+        <button data-default type="button" onClick={handleCreate} className="bpwin-btn px-4 py-1 font-semibold">
           {CATALOG[locale].common.ok}
         </button>
         <button type="button" onClick={onClose} className="bpwin-btn px-4 py-1">
@@ -888,7 +915,7 @@ export function SelectJunctionDialog({
         </div>
       </div>
       <div className="flex justify-end gap-2 pt-2 border-t border-[#808080]">
-        <button type="button" onClick={handleConfirm} className="bpwin-btn px-4 py-1 font-semibold">
+        <button data-default type="button" onClick={handleConfirm} className="bpwin-btn px-4 py-1 font-semibold">
           {CATALOG[locale].common.ok}
         </button>
         <button type="button" onClick={onClose} className="bpwin-btn px-4 py-1">
@@ -925,7 +952,7 @@ export function ZoomDialog({ onClose }: { onClose: () => void }) {
         ))}
       </div>
       <div className="flex justify-end gap-2 pt-2 border-t border-[#808080]">
-        <button
+        <button data-default
           type="button"
           onClick={() => {
             store.getState().setZoomPercent(val);
@@ -1003,12 +1030,12 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const locale = useWorkbenchSelector((s) => s.locale);
   return (
     <DialogFrame
-      title={locale === 'ru' ? 'О программе' : 'About AllFusion Process Modeler Web'}
+      title={locale === 'ru' ? 'О программе' : 'About CASEMODEL'}
       onClose={onClose}
       widthClass="w-[420px]"
     >
       <div className="space-y-1.5">
-        <div className="font-bold text-sm">CASEMODEL — AllFusion Process Modeler (BPwin Web)</div>
+        <div className="font-bold text-sm">CASEMODEL</div>
         <div>
           {locale === 'ru'
             ? 'Локально-первое веб-приложение функционального и процессного моделирования: IDEF0, DFD (Gane & Sarson), IDEF3 (PFDD + OSTN), FEO и Node Tree.'
@@ -1017,7 +1044,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
         <div className="text-[11px] text-slate-600 bpwin-mono">schemaVersion: 1 · format: casemodel.bpw</div>
       </div>
       <div className="flex justify-end pt-2 border-t border-[#808080]">
-        <button type="button" onClick={onClose} className="bpwin-btn px-4 py-1 font-semibold">
+        <button data-default type="button" onClick={onClose} className="bpwin-btn px-4 py-1 font-semibold">
           {CATALOG[locale].common.ok}
         </button>
       </div>
@@ -1111,7 +1138,7 @@ export function BorderPromptDialog({
         </label>
       </div>
       <div className="flex justify-end gap-2 pt-2 border-t border-[#808080]">
-        <button type="button" onClick={handleCreate} className="bpwin-btn px-4 py-1 font-semibold">
+        <button data-default type="button" onClick={handleCreate} className="bpwin-btn px-4 py-1 font-semibold">
           {CATALOG[locale].common.ok}
         </button>
         <button type="button" onClick={onClose} className="bpwin-btn px-4 py-1">
@@ -1167,7 +1194,7 @@ export function AddTextOnlyDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       <div className="flex justify-end gap-2 pt-2 border-t border-[#808080]">
-        <button type="button" onClick={handleCreate} className="bpwin-btn px-4 py-1 font-semibold">
+        <button data-default type="button" onClick={handleCreate} className="bpwin-btn px-4 py-1 font-semibold">
           {CATALOG[locale].common.ok}
         </button>
         <button type="button" onClick={onClose} className="bpwin-btn px-4 py-1">

@@ -1,4 +1,4 @@
-import { createDefaultPagePresentation } from '../layout/kit-frame';
+import { createDefaultPagePresentation, createRootPagePresentation } from '../layout/kit-frame';
 import type { IdGeneratorPort } from '../ports/jobs';
 import {
   conceptIdSchema,
@@ -14,7 +14,7 @@ import {
   type NodeId,
 } from '../schema/common/ids';
 import type { Side } from '../schema/common/primitives';
-import { deriveDisplayCodes } from '../schema/process/display-codes';
+import { deriveDisplayCodes, diagramsRootFirst } from '../schema/process/display-codes';
 import type { Diagram } from '../schema/process/diagram';
 import type { ProjectDocument } from '../schema/project';
 import { APP_VERSION } from '../engine/factory';
@@ -35,9 +35,9 @@ function unesc(s: string): string {
     .replaceAll('&amp;', '&');
 }
 
-function attr(tag: string, name: string): string {
+function attr(tag: string, name: string, fallback = ''): string {
   const m = new RegExp(`${name}="([^"]*)"`, 'i').exec(tag);
-  return m ? unesc(m[1]!) : '';
+  return m ? unesc(m[1]!) : fallback;
 }
 
 export function exportProjectToBpx(doc: ProjectDocument): string {
@@ -56,7 +56,7 @@ export function exportProjectToBpx(doc: ProjectDocument): string {
   for (const role of model.roles ?? []) {
     lines.push(`  <Role id="${esc(role.id)}" name="${esc(role.name)}" definition="${esc(role.definition)}"/>`);
   }
-  for (const diag of model.diagrams) {
+  for (const diag of diagramsRootFirst(model)) {
     const code = codes.diagramCodes[diag.id] ?? '';
     lines.push(`  <Diagram id="${esc(diag.id)}" code="${esc(code)}" notation="${esc(diag.notation)}" title="${esc(diag.title)}">`);
     for (const n of diag.nodes) {
@@ -170,7 +170,7 @@ export function importBpxToProject(
       notationRaw === 'TEXT_ONLY'
         ? notationRaw
         : 'IDEF0';
-    const dTitle = attr(dAttrs, 'title') || 'Diagram';
+    const dTitle = attr(dAttrs, 'title', 'Diagram');
 
     const nodes: Diagram['nodes'] = [];
     for (const nm of dBody.matchAll(/<Node\b([^>]*)\/>/gi)) {
@@ -179,7 +179,7 @@ export function importBpxToProject(
       const nId = nodeIdSchema.parse(ids.nextId('node'));
       nodeMap.set(oldN, nId);
       const kind = attr(na, 'kind');
-      const name = attr(na, 'name') || 'Node';
+      const name = attr(na, 'name', 'Node');
       const x = Number(attr(na, 'x')) || 200;
       const y = Number(attr(na, 'y')) || 200;
       const w = Math.max(40, Number(attr(na, 'w')) || 160);
@@ -281,6 +281,11 @@ export function importBpxToProject(
     });
   }
 
+  const root = diagrams[0]!;
+  if (root.notation === 'DFD' || root.notation === 'IDEF3') {
+    pagesPres[root.id] = createRootPagePresentation(root.notation, root.title, author, nowIso.slice(0, 10), title);
+  }
+
   return {
     format: 'casemodel.bpw',
     schemaVersion: 1,
@@ -296,7 +301,7 @@ export function importBpxToProject(
         purpose,
         viewpoint,
         author,
-        root: diagrams[0]!.id,
+        root: root.id,
         diagrams,
         decompositions,
         dictionary,

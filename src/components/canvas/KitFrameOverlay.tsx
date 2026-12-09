@@ -5,7 +5,6 @@ import {
   KIT_DIAGRAM_RECT,
   KIT_FOOTER_HEIGHT,
   KIT_HEADER_HEIGHT,
-  KIT_MINI_CONTEXT_RECT,
   KIT_PAGE_HEIGHT,
   KIT_PAGE_WIDTH,
   KIT_SIDE_MARGIN,
@@ -13,6 +12,19 @@ import {
 import type { Side } from '../../core/schema/common/primitives';
 import type { Diagram } from '../../core/schema/process/diagram';
 import type { PagePresentation } from '../../core/schema/presentation';
+
+import { useWorkbenchSelector } from '../bpwin/WorkbenchContext';
+
+function field(x: number, baseline: number, width: number, value: string, size = 15, centered = false) {
+  return (
+    <svg x={x} y={baseline - size} width={width} height={size + 5} overflow="hidden">
+      <title>{value}</title>
+      <text x={centered ? width / 2 : 0} y={size} fontSize={size} textAnchor={centered ? 'middle' : 'start'}>
+        {value}
+      </text>
+    </svg>
+  );
+}
 
 interface KitFrameOverlayProps {
   diagram: Diagram;
@@ -42,6 +54,8 @@ export function KitFrameOverlay({
   onToggleNote,
 }: KitFrameOverlayProps) {
   const { x: vx, y: vy, zoom } = useViewport();
+  const model = useWorkbenchSelector((s) => s.doc.models[0]);
+  const placements = useWorkbenchSelector((s) => s.doc.presentation.nodes);
   if (page && !page.showFrame) return null;
 
   const isEn = (page?.frameTemplate ?? 'kit-ru') === 'kit-en';
@@ -50,17 +64,22 @@ export function KitFrameOverlay({
   const y = 12;
   const w = KIT_PAGE_WIDTH - KIT_SIDE_MARGIN * 2;
   const h = KIT_PAGE_HEIGHT - 24;
-  const midHeaderY = y + 42;
   const footerTop = KIT_PAGE_HEIGHT - KIT_FOOTER_HEIGHT;
-
-  const c1 = x + 150;
-  const c2 = x + 360;
-  const c3 = x + w - 260;
-  const c4 = x + w - 130;
-
-  const f1 = x + 150;
-  const f2 = KIT_MINI_CONTEXT_RECT.x - 130;
-  const f3 = KIT_MINI_CONTEXT_RECT.x - 12;
+  const c1 = x + Math.round(w * 0.09);
+  const c2 = x + Math.round(w * 0.5);
+  const c3 = x + Math.round(w * 0.67);
+  const c4 = x + Math.round(w * 0.9);
+  const f1 = x + Math.round(w * 0.19);
+  const f2 = x + Math.round(w * 0.74);
+  const row = (KIT_HEADER_HEIGHT - y) / 4;
+  const statuses = [
+    ['WORKING', 'РАБОЧИЙ'],
+    ['DRAFT', 'ЧЕРНОВИК'],
+    ['RECOMMENDED', 'РЕКОМЕНДОВАНО'],
+    ['PUBLICATION', 'ПУБЛИКАЦИЯ'],
+  ] as const;
+  const parentNode = model.decompositions.find((link) => link.child === diagram.id)?.parentNode;
+  const parent = parentNode && model.diagrams.find((d) => d.nodes.some((n) => n.id === parentNode));
 
   const handleRailClick = (side: Side, ev: React.MouseEvent<SVGRectElement>) => {
     if (!borderToolActive) return;
@@ -75,13 +94,19 @@ export function KitFrameOverlay({
         ? KIT_DIAGRAM_RECT.x
         : side === 'right'
           ? KIT_DIAGRAM_RECT.x + KIT_DIAGRAM_RECT.width
-          : Math.min(Math.max(lx, KIT_DIAGRAM_RECT.x + 40), KIT_DIAGRAM_RECT.x + KIT_DIAGRAM_RECT.width - 40);
+          : Math.min(
+              Math.max(lx, KIT_DIAGRAM_RECT.x + 40),
+              KIT_DIAGRAM_RECT.x + KIT_DIAGRAM_RECT.width - 40,
+            );
     const clampedY =
       side === 'top'
         ? KIT_DIAGRAM_RECT.y
         : side === 'bottom'
           ? KIT_DIAGRAM_RECT.y + KIT_DIAGRAM_RECT.height
-          : Math.min(Math.max(ly, KIT_DIAGRAM_RECT.y + 40), KIT_DIAGRAM_RECT.y + KIT_DIAGRAM_RECT.height - 40);
+          : Math.min(
+              Math.max(ly, KIT_DIAGRAM_RECT.y + 40),
+              KIT_DIAGRAM_RECT.y + KIT_DIAGRAM_RECT.height - 40,
+            );
     onBorderClick(side, clampedX, clampedY);
   };
 
@@ -106,115 +131,143 @@ export function KitFrameOverlay({
           y={y}
           width={w}
           height={h}
-          fill="#FFFFFF"
-          stroke="#1E293B"
-          strokeWidth={1.5}
+          fill="var(--canvas-paper)"
+          stroke="black"
+          vectorEffect="non-scaling-stroke"
         />
         <path
           d={[
-            `M ${x} ${KIT_HEADER_HEIGHT} L ${x + w} ${KIT_HEADER_HEIGHT}`,
-            `M ${x} ${midHeaderY} L ${c3} ${midHeaderY}`,
-            `M ${c1} ${y} L ${c1} ${KIT_HEADER_HEIGHT}`,
-            `M ${c2} ${y} L ${c2} ${KIT_HEADER_HEIGHT}`,
-            `M ${c3} ${y} L ${c3} ${KIT_HEADER_HEIGHT}`,
-            `M ${c4} ${y} L ${c4} ${KIT_HEADER_HEIGHT}`,
-            `M ${x} ${footerTop} L ${x + w} ${footerTop}`,
-            `M ${f1} ${footerTop} L ${f1} ${y + h}`,
-            `M ${f2} ${footerTop} L ${f2} ${y + h}`,
-            `M ${f3} ${footerTop} L ${f3} ${y + h}`,
+            ...[KIT_HEADER_HEIGHT, footerTop].map((top) => `M${x} ${top}h${w}`),
+            ...[c1, c2, c3, c4, c2 + row].map((left) => `M${left} ${y}V${KIT_HEADER_HEIGHT}`),
+            ...[1, 2, 3].map((i) => `M${c2} ${y + row * i}H${c3}`),
+            `M${c1} ${y + row * 2.6}H${c2}`,
+            ...[f1, f2].map((left) => `M${left} ${footerTop}V${y + h}`),
+            `M${x + w - 85} ${y + h}v-14h85`,
           ].join(' ')}
-          stroke="#1E293B"
-          strokeWidth={1}
+          stroke="black"
+          vectorEffect="non-scaling-stroke"
           fill="none"
         />
-
-        <g fontSize={9.5} fill="#475569">
-          <text x={x + 6} y={y + 14}>{isEn ? 'USED AT:' : 'ИСПОЛЬЗУЕТСЯ В:'}</text>
-          <text x={c1 + 6} y={y + 14}>{isEn ? 'AUTHOR:' : 'АВТОР:'}</text>
-          <text x={c2 + 6} y={y + 14}>{isEn ? 'PROJECT:' : 'ПРОЕКТ:'}</text>
-          <text x={x + 6} y={midHeaderY + 14}>{isEn ? 'DATE / REV:' : 'ДАТА / РЕВ.:'}</text>
-          <text x={c1 + 6} y={midHeaderY + 14}>{isEn ? 'STATUS:' : 'СТАТУС:'}</text>
-          <text x={c2 + 6} y={midHeaderY + 14}>{isEn ? 'NOTES:' : 'ПРИМЕЧАНИЯ:'}</text>
-          <text x={c3 + 6} y={y + 16}>{isEn ? 'READER' : 'ЧИТАТЕЛЬ'}</text>
-          <text x={c4 + 6} y={y + 16}>{isEn ? 'DATE' : 'ДАТА'}</text>
-          <text x={x + 6} y={footerTop + 16}>{isEn ? 'NODE:' : 'УЗЕЛ:'}</text>
-          <text x={f1 + 8} y={footerTop + 16}>{isEn ? 'TITLE:' : 'НАЗВАНИЕ:'}</text>
-          <text x={f2 + 8} y={footerTop + 16}>{isEn ? 'NUMBER:' : 'НОМЕР:'}</text>
-        </g>
-
-        <g fontSize={11} fontWeight={600} fill="#0F172A">
-          <text x={x + 6} y={y + 32}>{f?.usedAt || '-'}</text>
-          <text x={c1 + 6} y={y + 32}>{f?.author || modelAuthor || '-'}</text>
-          <text x={c2 + 6} y={y + 32}>{f?.project || modelTitle}</text>
-          <text x={x + 6} y={midHeaderY + 32}>{`${f?.date || updatedAt.slice(0, 10)} / ${f?.rev || revision}`}</text>
-          <text x={c1 + 6} y={midHeaderY + 32}>{f?.status || 'WORKING'}</text>
-          <text x={x + 6} y={footerTop + 42} fontSize={14}>{f?.nodeCode || diagCode}</text>
-          <text x={f1 + 8} y={footerTop + 42} fontSize={13}>{diagram.title || f?.title || ''}</text>
-          <text x={f2 + 8} y={footerTop + 42} fontSize={13}>{f?.number || diagCode}</text>
-        </g>
-
-        {/* Interactive Notes 1..10 */}
-        <g className="pointer-events-auto">
-          {Array.from({ length: 10 }, (_, idx) => {
-            const num = idx + 1;
-            const nx = c2 + 8 + idx * 24;
-            const ny = midHeaderY + 20;
-            const checked = f?.notes[idx]?.checked ?? false;
+        <g fontFamily="Arial, sans-serif" fontSize={12} fill="black">
+          <text x={x + 4} y={y + 15}>
+            {isEn ? 'USED AT:' : 'ПРИМЕНЕНИЕ:'}
+          </text>
+          {field(x + 4, y + 38, c1 - x - 8, f?.usedAt ?? '')}
+          <text x={c1 + 5} y={y + 18}>
+            {isEn ? 'AUTHOR:' : 'АВТОР:'}
+          </text>
+          <text x={c1 + 5} y={y + 41}>
+            {isEn ? 'PROJECT:' : 'ПРОЕКТ:'}
+          </text>
+          {field(c1 + 76, y + 18, c2 - c1 - 242, f?.author || modelAuthor)}
+          {field(c1 + 76, y + 41, c2 - c1 - 242, f?.project || modelTitle)}
+          <text x={c2 - 160} y={y + 18}>
+            {isEn ? 'DATE:' : 'ДАТА:'}
+          </text>
+          <text x={c2 - 160} y={y + 41}>
+            {isEn ? 'REV:' : 'РЕД.:'}
+          </text>
+          {field(c2 - 109, y + 18, 105, f?.date || updatedAt.slice(0, 10))}
+          {field(c2 - 109, y + 41, 105, f?.rev || String(revision))}
+          <text x={c1 + 5} y={y + 74}>
+            {isEn ? 'NOTES:' : 'ПРИМЕЧАНИЯ:'}
+          </text>
+          {statuses.map(([status, translated], i) => (
+            <g key={status}>
+              {(f?.status ?? 'WORKING') === status && (
+                <rect x={c2 + 4} y={y + i * row + 4} width={row - 8} height={row - 8} />
+              )}
+              <text x={c2 + row + 5} y={y + i * row + 15}>
+                {isEn ? status : translated}
+              </text>
+            </g>
+          ))}
+          <text x={c3 + 5} y={y + 15}>
+            {isEn ? 'READER' : 'ЧИТАТЕЛЬ'}
+          </text>
+          <text x={c4 - 68} y={y + 15}>
+            {isEn ? 'DATE' : 'ДАТА'}
+          </text>
+          <text x={c4 + 5} y={y + 15}>
+            {isEn ? 'CONTEXT:' : 'КОНТЕКСТ:'}
+          </text>
+          {diagram.id === model.root && (
+            <text x={(c4 + x + w) / 2} y={y + 54} textAnchor="middle" fontSize={19}>
+              TOP
+            </text>
+          )}
+          {parent && (
+            <svg
+              x={c4 + 4}
+              y={y + 20}
+              width={x + w - c4 - 8}
+              height={KIT_HEADER_HEIGHT - y - 24}
+              viewBox={`${KIT_DIAGRAM_RECT.x} ${KIT_DIAGRAM_RECT.y} ${KIT_DIAGRAM_RECT.width} ${KIT_DIAGRAM_RECT.height}`}
+            >
+              {parent.nodes.map((node) => {
+                const bounds = placements[node.id]?.bounds;
+                return (
+                  bounds && (
+                    <rect
+                      key={node.id}
+                      x={bounds.x}
+                      y={bounds.y}
+                      width={bounds.width}
+                      height={bounds.height}
+                      fill={node.id === parentNode ? 'black' : 'none'}
+                      stroke="black"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )
+                );
+              })}
+            </svg>
+          )}
+          <text x={x + 5} y={footerTop + 16}>
+            {isEn ? 'NODE:' : 'УЗЕЛ:'}
+          </text>
+          <text x={f1 + 5} y={footerTop + 16}>
+            {isEn ? 'TITLE:' : 'НАЗВАНИЕ:'}
+          </text>
+          <text x={f2 + 5} y={footerTop + 16}>
+            {isEn ? 'NUMBER:' : 'НОМЕР:'}
+          </text>
+          {field(x + 8, footerTop + 53, f1 - x - 16, f?.nodeCode || diagCode, 22, true)}
+          {field(f1 + 8, footerTop + 53, f2 - f1 - 16, diagram.title || f?.title || '', 21, true)}
+          {field(f2 + 8, footerTop + 46, x + w - f2 - 16, f?.number ?? diagCode, 22)}
+          {Array.from({ length: 10 }, (_, i) => {
+            const number = i + 1;
+            const checked = f?.notes.find((note) => note.number === number)?.checked ?? false;
             return (
               <g
-                key={num}
-                onClick={(ev) => {
-                  ev.stopPropagation();
-                  onToggleNote(num);
-                }}
+                key={number}
+                transform={`translate(${c1 + 110 + i * 35} ${y + 57})`}
+                role="checkbox"
+                aria-checked={checked}
+                aria-label={(isEn ? 'Note ' : 'Примечание ') + number}
+                tabIndex={0}
+                className="pointer-events-auto"
                 style={{ cursor: 'pointer' }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onToggleNote(number);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== ' ' && event.key !== 'Enter') return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onToggleNote(number);
+                }}
               >
-                <rect
-                  x={nx}
-                  y={ny}
-                  width={16}
-                  height={14}
-                  rx={1}
-                  fill={checked ? '#1E293B' : '#FFFFFF'}
-                  stroke="#475569"
-                  strokeWidth={1}
-                />
-                <text
-                  x={nx + 8}
-                  y={ny + 10.5}
-                  textAnchor="middle"
-                  fontSize={9}
-                  fill={checked ? '#FFFFFF' : '#0F172A'}
-                >
-                  {num}
+                <rect width={28} height={25} fill="transparent" />
+                {checked && <circle cx={14} cy={12.5} r={11} fill="none" stroke="black" />}
+                <text x={14} y={17} textAnchor="middle" fontSize={15}>
+                  {number}
                 </text>
               </g>
             );
           })}
         </g>
-
-        {/* Mini Context Box */}
-        <rect
-          x={KIT_MINI_CONTEXT_RECT.x}
-          y={KIT_MINI_CONTEXT_RECT.y}
-          width={KIT_MINI_CONTEXT_RECT.width}
-          height={KIT_MINI_CONTEXT_RECT.height}
-          fill="#F8FAFC"
-          stroke="#64748B"
-          strokeWidth={1}
-        />
-        {[0, 1, 2].map((i) => (
-          <rect
-            key={i}
-            x={KIT_MINI_CONTEXT_RECT.x + 12 + i * 32}
-            y={KIT_MINI_CONTEXT_RECT.y + 10 + i * 14}
-            width={22}
-            height={12}
-            fill={i === 1 ? '#CBD5E1' : '#FFFFFF'}
-            stroke="#334155"
-            strokeWidth={1}
-          />
-        ))}
 
         {/* Subtle dashed frame hint when Arrow tool is active */}
         {arrowToolActive && !borderToolActive && (
