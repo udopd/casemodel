@@ -33,6 +33,7 @@ Do not wait for working persistence, Undo/Redo, decomposition, the router, a com
 - [x] Run typecheck, lint, 27 unit tests, the production build, and all 18 Chromium scenarios against the Docker container. The smoke run measured 12.25 MiB at one sample with the configured 128 MiB memory and 256 MiB memory-plus-swap limits.
 - [x] Reproduce the initial GitHub Actions E2E failures on Linux and pass all 18 scenarios with a UTF-8 test locale and revision-based synchronization around label-drag undo.
 - [x] Simulate an unhealthy Compose update locally and restore the healthy configuration. The editor responded after rollback.
+- [x] Pull the tested image from GHCR by digest, start it with Compose, and verify HTTP 200 on the editor route. The initial workflow uploaded the amd64 manifest but failed to publish the commit tag. The workflow now builds a single-platform manifest and records the published digest in its summary.
 - The Container workflow gates GHCR publication on checks against the production image. Verify each publication in [GitHub Actions](https://github.com/udopd/casemodel/actions/workflows/container.yml). Follow the README for server setup and rollback. Target-host deployment and rollback were outside this session.
 
 Update checked items and the resume notes after each work session. Mark only verified work complete. Keep detailed requirements in the architecture and scoped skills. Starting parallel agents requires the user's instruction.
