@@ -11,7 +11,12 @@ export type ExportRequest =
 export type FileArtifact = {
   bytes: Uint8Array;
   filename: string;
-  mimeType: 'application/json' | 'application/pdf' | 'image/png' | 'image/svg+xml';
+  mimeType:
+    | 'application/json'
+    | 'application/pdf'
+    | 'application/octet-stream'
+    | 'image/png'
+    | 'image/svg+xml';
 };
 
 export type ExportError =

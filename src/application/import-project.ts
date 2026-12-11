@@ -1,3 +1,4 @@
+import { importBp1ToProject } from '../core/generators/bp1';
 import { importBpxToProject } from '../core/generators/bpx';
 import { importIdlToProject } from '../core/generators/idl';
 import { importPmxmlToProject } from '../core/generators/pmxml';
@@ -17,7 +18,14 @@ export async function importProjectBytes(
 ): Promise<Result<ProjectDocument, OpenFileError>> {
   if (bytes.byteLength > MAX_PROJECT_FILE_BYTES) return err('tooLarge');
   const suffix = fileName.toLowerCase().split('.').pop();
-  if (suffix === 'bp1') return err('unsupportedFormat');
+  if (suffix === 'bp1') {
+    try {
+      const project = importBp1ToProject(bytes, ports.ids, ports.clock.nowIso());
+      return project ? decodeProjectDocument(project) : err('unsupportedFormat');
+    } catch {
+      return err('invalidStructure');
+    }
+  }
   if (suffix !== 'idl' && suffix !== 'bpx' && suffix !== 'xml') {
     return ports.json.openFile(bytes);
   }

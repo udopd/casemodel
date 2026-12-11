@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 test.describe('Modern Figma-like UX & Live Manipulation E2E', () => {
@@ -212,6 +213,22 @@ test.describe('Modern Figma-like UX & Live Manipulation E2E', () => {
     await expect(dialog).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
+
+    // Verify the binary download exposed through the File menu.
+    await page.getByTestId('menubar-file').click();
+    const exportBp1 = page.getByTestId('menu-export-bp1');
+    await expect(exportBp1).toContainText('BPwin 4.1 (.bp1)');
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      exportBp1.click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/\.bp1$/);
+    const dlPath = await download.path();
+    expect(dlPath).toBeTruthy();
+    const bytes = readFileSync(dlPath!);
+    expect(bytes.length).toBeGreaterThan(3000);
+    expect(bytes.subarray(0, 6).toString('ascii')).toBe('BPwin\0');
+    expect(bytes.readUInt16LE(6)).toBe(77);
 
     expect(pageErrors).toEqual([]);
   });

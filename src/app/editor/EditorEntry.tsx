@@ -168,8 +168,8 @@ export function EditorEntry() {
       if (!res.ok) {
         st.setLastError(file.name.toLowerCase().endsWith('.bp1')
           ? (st.locale === 'ru'
-            ? 'BP1 — двоичный формат. Откройте модель в BPwin и сохраните её в XML или IDEF0 IDL.'
-            : 'BP1 is a binary format. Open the model in BPwin and save it as XML or IDEF0 IDL.')
+            ? 'Не удалось прочитать этот файл .bp1. Попробуйте пересохранить его в BPwin 4.1 или экспортировать в XML/IDL.'
+            : 'Could not read this .bp1 file. Try re-saving it in BPwin 4.1 or exporting to XML/IDL.')
           : formatOpenFileError(res.error, st.locale));
         return;
       }

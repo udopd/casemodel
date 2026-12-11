@@ -5,6 +5,7 @@ import styles from './MenuBar.module.css';
 import { DiagramWindowButtons } from './MdiWorkspace';
 import { useRouter } from 'next/navigation';
 import { createDemoBpwinProject } from '../../core/engine/factory';
+import { exportProjectToBp1 } from '../../core/generators/bp1';
 import { exportProjectToBpx } from '../../core/generators/bpx';
 import {
   exportActivitiesCsv,
@@ -208,7 +209,7 @@ export function MenuBar({
           onClick: () => {},
         },
         {
-          label: locale === 'ru' ? 'Импорт IDL / BPX / PMXML…' : 'Import .idl / .bpx / PMXML…',
+          label: locale === 'ru' ? 'Импорт BP1 / IDL / BPX / PMXML…' : 'Import .bp1 / .idl / .bpx / PMXML…',
           testId: 'menu-file-import-idl',
           isImportFile: true,
           onClick: () => {},
@@ -253,6 +254,16 @@ export function MenuBar({
           dividerBefore: true,
           testId: 'menu-export-json',
           onClick: () => void rt.triggerExport({ format: 'json', scope: { kind: 'project' } }),
+        },
+        {
+          label: locale === 'ru' ? 'Экспорт BPwin 4.1 (.bp1)' : 'Export BPwin 4.1 (.bp1)',
+          testId: 'menu-export-bp1',
+          onClick: () =>
+            rt.downloader.download({
+              bytes: exportProjectToBp1(doc),
+              filename: `${(model.title || 'model').replace(/\s+/g, '_')}.bp1`,
+              mimeType: 'application/octet-stream',
+            }),
         },
         {
           label: locale === 'ru' ? 'Экспорт PMXML (.xml)' : 'Export PMXML (.xml)',
@@ -968,7 +979,7 @@ export function MenuBar({
       <input
         ref={fileInputRef}
         type="file"
-        accept=".json,.bpw.json,.idl,.bpx,.xml"
+        accept=".json,.bpw.json,.bp1,.idl,.bpx,.xml"
         className="hidden"
         onChange={(ev) => {
           const file = ev.target.files?.[0];
