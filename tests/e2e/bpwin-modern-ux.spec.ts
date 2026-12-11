@@ -131,6 +131,9 @@ test.describe('Modern Figma-like UX & Live Manipulation E2E', () => {
     );
 
     // 3. Live arrow label drag updates position BEFORE mouse.up()
+    const saveStatus = page.getByTestId('status-save-pill');
+    await expect(saveStatus).toContainText(/rev \d+/);
+    const revision = Number((await saveStatus.textContent())?.match(/rev (\d+)/)?.[1]);
     const label = canvas.locator('[data-canvas-relation]').filter({ hasText: 'Регламент продаж' }).first();
     const preLabelBox = (await label.boundingBox())!;
     await page.mouse.move(preLabelBox.x + preLabelBox.width / 2, preLabelBox.y + preLabelBox.height / 2);
@@ -146,7 +149,9 @@ test.describe('Modern Figma-like UX & Live Manipulation E2E', () => {
     );
 
     await page.mouse.up();
+    await expect(saveStatus).toContainText(`(rev ${revision + 1})`);
     await page.keyboard.press('Control+KeyZ');
+    await expect(saveStatus).toContainText(`(rev ${revision + 2})`);
     await expect.poll(async () => Math.round((await label.boundingBox())!.x)).toBeCloseTo(
       Math.round(preLabelBox.x),
       -1,

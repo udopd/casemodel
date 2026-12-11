@@ -31,6 +31,7 @@ Do not wait for working persistence, Undo/Redo, decomposition, the router, a com
 
 - [x] Build the Linux amd64 production image using Node.js 24 and serve the Next.js static export with Nginx Alpine. Compose health reached `healthy`. The root, editor deep link, and Cyrillic font returned HTTP 200. Unknown routes returned HTTP 404. Verified HTML revalidation, immutable caching of hashed assets, and gzip.
 - [x] Run typecheck, lint, 27 unit tests, the production build, and all 18 Chromium scenarios against the Docker container. The smoke run measured 12.25 MiB at one sample with the configured 128 MiB memory and 256 MiB memory-plus-swap limits.
+- [x] Reproduce the initial GitHub Actions E2E failures on Linux and pass all 18 scenarios with a UTF-8 test locale and revision-based synchronization around label-drag undo.
 - [x] Simulate an unhealthy Compose update locally and restore the healthy configuration. The editor responded after rollback.
 - The Container workflow gates GHCR publication on checks against the production image. Verify each publication in [GitHub Actions](https://github.com/udopd/casemodel/actions/workflows/container.yml). Follow the README for server setup and rollback. Target-host deployment and rollback were outside this session.
 

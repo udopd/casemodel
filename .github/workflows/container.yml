@@ -36,8 +36,9 @@ jobs:
         run: docker compose up --wait --wait-timeout 60
       - run: npx playwright install --with-deps chromium
       - name: Test production image
-        run: npm run test:e2e
+        run: npm run test:e2e -- --reporter=list,github
         env:
+          LC_ALL: C.UTF-8
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:4173
       - name: Show container logs on failure
         if: failure()
