@@ -7,3 +7,4 @@ test-results/
 tsconfig.tsbuildinfo
 next-env.d.ts
 .env*.local
+.env

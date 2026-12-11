@@ -1,5 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
+const externalBaseURL = process.env.PLAYWRIGHT_BASE_URL;
+
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 45_000,
@@ -10,12 +12,12 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL: externalBaseURL ?? 'http://127.0.0.1:4173',
     headless: true,
     acceptDownloads: true,
     viewport: { width: 1440, height: 900 },
   },
-  webServer: {
+  webServer: externalBaseURL ? undefined : {
     command: 'node scripts/serve-out.mjs',
     url: 'http://127.0.0.1:4173/',
     reuseExistingServer: false,

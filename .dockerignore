@@ -1,0 +1,16 @@
+# Include only the files needed to build the static application.
+**
+!Dockerfile
+!deploy/
+!deploy/nginx.conf
+!package.json
+!package-lock.json
+!next.config.ts
+!postcss.config.mjs
+!tsconfig.json
+!public/
+!public/**
+!src/
+!src/**
+**/.agents/
+**/.env*

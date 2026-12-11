@@ -16,7 +16,7 @@ Do not wait for working persistence, Undo/Redo, decomposition, the router, a com
 
 ## Resume
 
-- Continue from branch `allfusion-bpwin` at baseline commit `3e54232` with uncommitted BP1 work. The branch implements IDEF0, DFD, IDEF3 PFDD and OSTN, FEO, node trees, exposition diagrams, organization charts, model diagnostics, local persistence, reporting, and diagram import and export.
+- Continue from branch `allfusion-bpwin`. The branch implements IDEF0, DFD, IDEF3 PFDD and OSTN, FEO, node trees, exposition diagrams, organization charts, model diagnostics, local persistence, reporting, and diagram import and export. The BP1 export fix is recorded in `2593a64`.
 - Added standalone IDEF0, DFD, and IDEF3 process model roots (alongside hybrid decomposition), native BPwin 4.1 PMXML IDEF0 import (`native-xml.ts`, `native-pmxml.ts`), CASEMODEL/BPwin desktop chrome and native toolbar glyphs, ModelMart offline connection notice and toolbar, canvas shortcut context menu, and high-magnification sheet scrollbars.
 - Added modern Figma-style UX ergonomics: layout-independent (`event.code`) single-key tool shortcuts (`V`, `R`, `A`/`L`, `T`, `S`, `E`, `D`, `J`, `F`, `I`, `U`, `O`, `K`), live 60fps feedback with live edge re-routing during node/anchor drag, `NodeResizer` resize, arrow label drag, and orthogonal segment drag (1 atomic Undo entry on release), plus `Ctrl+Z`/`Ctrl+Shift+Z`/`Ctrl+Y`, `Ctrl+X/C/V/D/A`, `Ctrl+O`, zoom/fit/grid shortcuts, arrow nudging, `Space`-pan, `Shift+Drag` marquee selection, and a `Shift+?`/`F1` shortcuts reference dialog.
 - Verified startup and workbench flows include creating, opening, and reopening local projects across IDEF0/DFD/IDEF3 roots, keyboard navigation in menus, Model Explorer, and canvas context menus, viewport-constrained draggable dialogs, selecting/fitting/scrolling diagram zoom, restoring/maximizing/reopening MDI windows, live direct manipulation with atomic undo/redo, and interactive KIT frame notes. Export renderers still use their previous KIT frame layout.
@@ -26,5 +26,12 @@ Do not wait for working persistence, Undo/Redo, decomposition, the router, a com
 - Verified that CASEMODEL still reads four files produced by its earlier experimental BP1 exporter, including the standalone IDEF0 model, the hybrid example, and both concert-tour round trips.
 - Verification passed with `npm run typecheck`, `npm run lint`, `npm run test:unit` (9 files, 27 tests), `npm run build` (static `out/`), and `npm run test:e2e` (18 Chromium scenarios against `out/`).
 - The approved workbench snapshot is recorded on `allfusion-bpwin`. Check Git status and actual files on resume.
+
+## Container delivery
+
+- [x] Build the Linux amd64 production image using Node.js 24 and serve the Next.js static export with Nginx Alpine. Compose health reached `healthy`. The root, editor deep link, and Cyrillic font returned HTTP 200. Unknown routes returned HTTP 404. Verified HTML revalidation, immutable caching of hashed assets, and gzip.
+- [x] Run typecheck, lint, 27 unit tests, the production build, and all 18 Chromium scenarios against the Docker container. The smoke run measured 12.25 MiB at one sample with the configured 128 MiB memory and 256 MiB memory-plus-swap limits.
+- [x] Simulate an unhealthy Compose update locally and restore the healthy configuration. The editor responded after rollback.
+- The Container workflow gates GHCR publication on checks against the production image. Verify each publication in [GitHub Actions](https://github.com/udopd/casemodel/actions/workflows/container.yml). Follow the README for server setup and rollback. Target-host deployment and rollback were outside this session.
 
 Update checked items and the resume notes after each work session. Mark only verified work complete. Keep detailed requirements in the architecture and scoped skills. Starting parallel agents requires the user's instruction.
