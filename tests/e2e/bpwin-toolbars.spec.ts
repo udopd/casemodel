@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('docked tools, file picker and zoom operate on the diagram', async ({ page }) => {
-  await page.goto('/editor/?demo=1');
+  await page.goto('./editor/?demo=1');
   const palette = page.getByTestId('tool-palette');
   const explorer = page.getByTestId('model-explorer');
   await expect(explorer).toBeVisible();
@@ -34,7 +34,7 @@ test('docked tools, file picker and zoom operate on the diagram', async ({ page 
 });
 
 test('diagram windows can be restored, maximized and reopened from the window menu', async ({ page }) => {
-  await page.goto('/editor/?demo=1');
+  await page.goto('./editor/?demo=1');
   const workspace = page.getByTestId('mdi-workspace');
   await expect(workspace.locator('[data-testid^="mdi-window-"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Восстановить окно диаграммы', exact: true }).click();

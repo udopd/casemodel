@@ -21,7 +21,7 @@
 }
 
 .windowTitle { background: #f5f3f6; }
-.appIcon { width: 16px; height: 16px; background: url("/icons/bpwin-application.png") center / contain no-repeat; }
+.appIcon { width: 16px; height: 16px; background: url("../../public/icons/bpwin-application.png") center / contain no-repeat; }
 .toolband { gap: 3px; }
 .toolband > span { opacity: .48; }
 .toolband button { display: grid; place-items: center; width: 20px; height: 20px; }

@@ -76,8 +76,8 @@ export class BrowserExportAdapter implements ExportPort {
     if (typeof fetch === 'undefined') return null;
     try {
       const [regRes, boldRes] = await Promise.all([
-        fetch('/fonts/pdf/DejaVuSans.ttf'),
-        fetch('/fonts/pdf/DejaVuSans-Bold.ttf'),
+        fetch(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/fonts/pdf/DejaVuSans.ttf`),
+        fetch(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/fonts/pdf/DejaVuSans-Bold.ttf`),
       ]);
       if (!regRes.ok || !boldRes.ok) return null;
       const [regBuf, boldBuf] = await Promise.all([

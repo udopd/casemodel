@@ -4,6 +4,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 
 const OUT_DIR = resolve(process.cwd(), 'out');
 const PORT = Number(process.env.PORT ?? 4173);
+const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -31,8 +32,10 @@ function resolveFile(urlPath) {
 }
 
 const server = createServer((req, res) => {
-  const target = resolveFile(req.url ?? '/');
-  if (!existsSync(target) || statSync(target).isDirectory()) {
+  const requestPath = req.url ?? '/';
+  const mounted = requestPath.startsWith(`${BASE_PATH}/`);
+  const target = mounted ? resolveFile(requestPath.slice(BASE_PATH.length)) : undefined;
+  if (!target || !existsSync(target) || statSync(target).isDirectory()) {
     const fallback = join(OUT_DIR, '404.html');
     res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
     if (existsSync(fallback)) {

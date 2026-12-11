@@ -91,7 +91,7 @@
   width: 16px;
   height: 16px;
   margin-right: 1px;
-  background: url('/icons/bpwin-explorer.png') no-repeat;
+  background: url('../../../public/icons/bpwin-explorer.png') no-repeat;
   image-rendering: pixelated;
 }
 .be-model { background-position: 0 0; }

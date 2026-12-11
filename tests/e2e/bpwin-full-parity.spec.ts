@@ -7,7 +7,7 @@ test.describe('AllFusion Process Modeler Full Parity E2E', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.goto('/editor/?demo=1');
+    await page.goto('./editor/?demo=1');
     await expect(page.getByTestId('bpwin-workbench')).toBeVisible();
     await page.getByTestId('menubar-view').click();
     await page.getByTestId('menu-view-tool-extensions').click();

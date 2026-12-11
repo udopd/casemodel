@@ -36,4 +36,9 @@ Do not wait for working persistence, Undo/Redo, decomposition, the router, a com
 - [x] Pull the tested image from GHCR by digest, start it with Compose, and verify HTTP 200 on the editor route. The initial workflow uploaded the amd64 manifest but failed to publish the commit tag. The workflow now builds a single-platform manifest and records the published digest in its summary.
 - The Container workflow gates GHCR publication on checks against the production image. Verify each publication in [GitHub Actions](https://github.com/udopd/casemodel/actions/workflows/container.yml). Follow the README for server setup and rollback. Target-host deployment and rollback were outside this session.
 
+## GitHub Pages
+
+- [x] Build the static export under `/casemodel`, including bundled styles, fonts and icons, and run all 18 Chromium scenarios against that prefix.
+- [ ] Enable the GitHub Actions publishing source and verify the live editor at `https://udopd.github.io/casemodel/editor/`. The available GitHub account has repository write access and lacks permission to configure Pages. After a maintainer enables Pages, rerun the deployment from `allfusion-bpwin`.
+
 Update checked items and the resume notes after each work session. Mark only verified work complete. Keep detailed requirements in the architecture and scoped skills. Starting parallel agents requires the user's instruction.

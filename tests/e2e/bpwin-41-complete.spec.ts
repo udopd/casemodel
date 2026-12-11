@@ -7,7 +7,7 @@ test.describe('AllFusion Process Modeler 4.1 Complete Parity E2E', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.goto('/editor/?demo=1');
+    await page.goto('./editor/?demo=1');
     await expect(page.getByTestId('bpwin-workbench')).toBeVisible();
 
     // 1. 3-tab Model Explorer: Activities | Diagrams | Objects

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('Model Explorer supports desktop navigation, resizing and activity properties', async ({
   page,
 }) => {
-  await page.goto('/editor/?demo=1');
+  await page.goto('./editor/?demo=1');
   const explorer = page.getByTestId('model-explorer');
   const activities = page.getByTestId('explorer-tab-activities');
   await expect(activities).toHaveAttribute('aria-selected', 'true');

@@ -12,12 +12,12 @@
   flex: none;
   width: 16px;
   height: 16px;
-  background: url('/icons/bpwin-application.png') center / 16px 16px no-repeat;
+  background: url('../../../public/icons/bpwin-application.png') center / 16px 16px no-repeat;
 }
 
 .documentIcon {
   width: 13px;
-  background-image: url('/icons/bpwin-document.png');
+  background-image: url('../../../public/icons/bpwin-document.png');
   background-size: 10px 10px;
 }
 

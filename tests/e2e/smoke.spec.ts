@@ -7,7 +7,7 @@ test.describe('BPwin Static Smoke & Language Toggle', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.goto('/');
+    await page.goto('./');
     await expect(page.getByTestId('launch-demo-model')).toBeVisible();
     await page.getByTestId('launch-demo-model').click();
 

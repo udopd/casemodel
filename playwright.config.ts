@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 const externalBaseURL = process.env.PLAYWRIGHT_BASE_URL;
+const staticBaseURL = `http://127.0.0.1:4173${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/`;
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -12,14 +13,14 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   use: {
-    baseURL: externalBaseURL ?? 'http://127.0.0.1:4173',
+    baseURL: externalBaseURL ?? staticBaseURL,
     headless: true,
     acceptDownloads: true,
     viewport: { width: 1440, height: 900 },
   },
   webServer: externalBaseURL ? undefined : {
     command: 'node scripts/serve-out.mjs',
-    url: 'http://127.0.0.1:4173/',
+    url: staticBaseURL,
     reuseExistingServer: false,
     timeout: 30_000,
   },

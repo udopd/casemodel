@@ -8,7 +8,7 @@ test.describe('Modern Figma-like UX & Live Manipulation E2E', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.goto('/editor/?demo=1');
+    await page.goto('./editor/?demo=1');
     await expect(page.getByTestId('bpwin-workbench')).toBeVisible();
 
     // IDEF0 single-key shortcuts
@@ -69,7 +69,7 @@ test.describe('Modern Figma-like UX & Live Manipulation E2E', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.goto('/editor/?demo=1');
+    await page.goto('./editor/?demo=1');
     const canvas = page.locator('[data-testid^="canvas-"]').first();
     const actNode = canvas.locator('.react-flow__node').filter({ hasText: 'Обработать заказ клиента' }).first();
     const edgePath = canvas.locator('.react-flow__edge-path').first();
@@ -166,7 +166,7 @@ test.describe('Modern Figma-like UX & Live Manipulation E2E', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.goto('/editor/?demo=1');
+    await page.goto('./editor/?demo=1');
     const canvas = page.locator('[data-testid^="canvas-"]').first();
     const nodes = canvas.locator('.react-flow__node');
     const actNode = nodes.filter({ hasText: 'Обработать заказ клиента' }).first();

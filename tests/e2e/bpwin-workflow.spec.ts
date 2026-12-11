@@ -7,7 +7,7 @@ test.describe('AllFusion Process Modeler Full Workflow E2E', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.goto('/editor/?demo=1');
+    await page.goto('./editor/?demo=1');
     await expect(page.getByTestId('bpwin-workbench')).toBeVisible();
     await expect(page.getByTestId('status-validation-btn')).toContainText('Модель корректна');
     await page.getByTestId('menubar-view').click();

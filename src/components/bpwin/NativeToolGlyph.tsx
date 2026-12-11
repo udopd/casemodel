@@ -9,7 +9,10 @@ export function NativeToolGlyph({ toolbar, cell }: { toolbar: ToolbarResource; c
     <span
       aria-hidden="true"
       className="bpwin-native-tool-glyph"
-      style={{ backgroundImage: `url(/icons/bpwin-${toolbar}.png)`, backgroundPositionX: -16 * cell }}
+      style={{
+        backgroundImage: `url(${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/icons/bpwin-${toolbar}.png)`,
+        backgroundPositionX: -16 * cell,
+      }}
     />
   );
 }

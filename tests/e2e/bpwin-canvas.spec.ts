@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('drawing objects expose a native-style shortcut menu and activity selection', async ({ page }) => {
-  await page.goto('/editor/?demo=1');
+  await page.goto('./editor/?demo=1');
   const canvas = page.locator('[data-testid^="canvas-"]').first();
   const activity = canvas.locator('.react-flow__node').filter({ hasText: 'Обработать заказ клиента' }).first();
   const menu = page.getByTestId('diagram-context-menu');
@@ -25,7 +25,7 @@ test('drawing objects expose a native-style shortcut menu and activity selection
 });
 
 test('sheet scrollbars move the diagram at high magnification', async ({ page }) => {
-  await page.goto('/editor/?demo=1');
+  await page.goto('./editor/?demo=1');
   const sheet = page.locator('svg[viewBox="0 0 1280 880"]').first();
   await expect(sheet).toBeVisible();
   await page.getByTestId('toolbar-zoom').selectOption('150');

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test('desktop dialogs preserve drafts, move, cancel and accept from a text field', async ({ page }) => {
-  await page.goto('/editor/?demo=1');
+  await page.goto('./editor/?demo=1');
   const open = async () => {
     await page.getByTestId('menubar-file').click();
     await page.getByTestId('menu-file-new').click();
@@ -44,7 +44,7 @@ test('desktop dialogs preserve drafts, move, cancel and accept from a text field
 });
 
 test('startup remembers visibility and reopens a named local model', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   const startup = page.getByTestId('startup-dialog');
   await startup.getByLabel('Показывать при запуске').uncheck();
   await startup.getByRole('textbox').fill('Заявки');
@@ -52,9 +52,9 @@ test('startup remembers visibility and reopens a named local model', async ({ pa
   await page.getByTestId('startup-model-properties').getByRole('textbox', { name: 'Автор' }).fill('Анна');
   await page.getByTestId('startup-confirm-new-model').click();
   await expect(page.getByTestId('status-validation-btn')).toContainText('Модель корректна');
-  await page.goto('/');
+  await page.goto('./');
   await expect(page.getByRole('button', { name: 'Создать или открыть модель…' })).toBeVisible();
-  await page.goto('/?welcome=1');
+  await page.goto('./?welcome=1');
   await startup.getByLabel('Открыть модель', { exact: true }).check();
   await startup.getByRole('combobox').selectOption({ label: 'Заявки' });
   await page.getByTestId('launch-import-btn').click();
@@ -65,7 +65,7 @@ test('startup remembers visibility and reopens a named local model', async ({ pa
 });
 
 test('creates a standalone DFD at startup and a standalone IDEF3 through the File menu', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('./');
   const dfdTitle = 'Движение документов';
   const idef3Title = 'Обработка заявок';
   const startup = page.getByTestId('startup-dialog');
@@ -94,7 +94,7 @@ test('creates a standalone DFD at startup and a standalone IDEF3 through the Fil
   await page.getByTestId('menu-export-pmxml').click();
   const xmlPath = await (await download).path();
   if (!xmlPath) throw new Error('Missing PMXML download');
-  await page.goto('/?welcome=1');
+  await page.goto('./?welcome=1');
   await startup.getByLabel('Открыть модель', { exact: true }).check();
   await startup.locator('input[type=file]').setInputFiles({
     name: 'model.xml',

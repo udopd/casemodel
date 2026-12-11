@@ -8,6 +8,13 @@ Use [TASKLIST.md](TASKLIST.md) to track the foundation required for parallel fea
 
 The product interface is Russian. Source code and engineering documentation are English.
 
+## GitHub Pages
+
+The Pages workflow publishes the tested static export from `allfusion-bpwin` at
+`https://udopd.github.io/casemodel/`. A repository maintainer enables it under
+**Settings → Pages → Build and deployment → Source → GitHub Actions**. The
+`github-pages` environment must allow deployments from `allfusion-bpwin`.
+
 ## Run from the repository with Docker
 
 With Docker Engine and the Compose plugin, run these commands from the repository root.

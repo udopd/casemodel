@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('desktop menu navigation wraps, switches on hover and releases focus', async ({ page }) => {
-  await page.goto('/editor/?demo=1');
+  await page.goto('./editor/?demo=1');
   const file = page.getByTestId('menubar-file');
   const help = page.getByTestId('menubar-help');
   const menu = page.getByRole('menubar').getByRole('menu');
@@ -29,7 +29,7 @@ test('desktop menu navigation wraps, switches on hover and releases focus', asyn
 
 test('long menus stay reachable in a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 320 });
-  await page.goto('/editor/?demo=1');
+  await page.goto('./editor/?demo=1');
   await page.getByTestId('menubar-file').click();
   await page.keyboard.press('End');
   const menu = page.getByRole('menubar').getByRole('menu');

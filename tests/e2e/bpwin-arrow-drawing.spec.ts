@@ -7,7 +7,7 @@ test.describe('AllFusion Process Modeler Native Arrow Drawing E2E', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    await page.goto('/editor/?new=1');
+    await page.goto('./editor/?new=1');
     await expect(page.getByTestId('bpwin-workbench')).toBeVisible();
 
     // Locate the KIT page SVG (1280 x 880) and the centered A0 box on the new model
