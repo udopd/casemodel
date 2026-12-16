@@ -16,6 +16,8 @@ Do not wait for working persistence, Undo/Redo, decomposition, the router, a com
 
 ## Resume
 
+- 2026-12-16 — Canvas and selection backgrounds use the diagram paper color. The canvas browser test checks the selected activity and viewport against the sheet.
+
 - [x] 2026-12-16, import-export — read compact v77 files, retain original bytes for unchanged small models, and offer all three child notations for activities, processes and UOWs. Existing children open directly through the down arrow.
 - Verified typecheck, lint, 30 unit tests, static export and 20 browser scenarios with Chromium 1254 and BP1_GAME_SAMPLE. The private sample was opened and downloaded byte-for-byte. Rebuilding retained five diagrams, 59 nodes, 210 relations and 38 IDEF0 vertices. The desktop application has not been used to qualify rebuilt files. See docs/CONTRACTS.md for preservation limits.
 

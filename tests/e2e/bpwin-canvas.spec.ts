@@ -10,6 +10,10 @@ test('drawing objects expose a native-style shortcut menu and activity selection
   await page.keyboard.press('Shift+F10');
   await expect(menu.getByRole('menuitem', { name: 'Имя…', exact: true })).toBeFocused();
   await expect(activity).toHaveClass(/selected/);
+  const paper = await canvas.evaluate(element => getComputedStyle(element).backgroundColor);
+  await expect(canvas.locator('.react-flow').first()).toHaveCSS('background-color', paper);
+  await expect(activity.getByTestId('node-selection')).toHaveCSS('background-color', paper);
+  await expect(activity.getByTestId('node-selection')).toHaveCSS('outline-style', 'solid');
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem', { name: 'Определение и примечание…' })).toBeFocused();
   await page.keyboard.press('Escape');

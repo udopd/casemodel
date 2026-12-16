@@ -10,6 +10,11 @@
   font-family: Arial, sans-serif;
 }
 
+.sheet :global(.react-flow) {
+  --xy-background-color: var(--canvas-paper);
+  background-color: var(--canvas-paper);
+}
+
 .scrollbar {
   position: absolute;
   z-index: 26;
@@ -94,7 +99,8 @@
   z-index: -1;
   inset: var(--activity-inset);
   border-radius: inherit;
-  background: #020408;
+  background: var(--canvas-paper);
+  outline: 1px solid #2563eb;
   pointer-events: none;
 }
 
@@ -124,8 +130,9 @@
 }
 
 .arrowLabel[data-selected='true'] {
-  color: white;
-  background: black;
+  color: #000;
+  background: var(--canvas-paper);
+  outline: 1px solid #2563eb;
 }
 
 .arrowLabel[data-invalid='true']:not([data-selected='true']) {
