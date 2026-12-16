@@ -69,3 +69,13 @@ export const decompositionSchema = z.object({
   bindings: z.array(boundaryBindingSchema),
 });
 export type Decomposition = z.infer<typeof decompositionSchema>;
+
+/** Keep same-notation semantics while allowing hybrid child diagrams. */
+export function childPolicies(kind: string): DecompositionPolicy[] {
+  switch (kind) {
+    case 'activity': return ['icom', 'toDfd', 'toIdef3'];
+    case 'process': return ['balance', 'icom', 'toIdef3'];
+    case 'uow': return ['scenario', 'icom', 'toDfd'];
+    default: return [];
+  }
+}

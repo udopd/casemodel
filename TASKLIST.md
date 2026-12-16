@@ -16,6 +16,9 @@ Do not wait for working persistence, Undo/Redo, decomposition, the router, a com
 
 ## Resume
 
+- [x] 2026-12-16, import-export — read compact v77 files, retain original bytes for unchanged small models, and offer all three child notations for activities, processes and UOWs. Existing children open directly through the down arrow.
+- Verified typecheck, lint, 30 unit tests, static export and 20 browser scenarios with Chromium 1254 and BP1_GAME_SAMPLE. The private sample was opened and downloaded byte-for-byte. Rebuilding retained five diagrams, 59 nodes, 210 relations and 38 IDEF0 vertices. The desktop application has not been used to qualify rebuilt files. See docs/CONTRACTS.md for preservation limits.
+
 - Continue from branch `allfusion-bpwin`. The branch implements IDEF0, DFD, IDEF3 PFDD and OSTN, FEO, node trees, exposition diagrams, organization charts, model diagnostics, local persistence, reporting, and diagram import and export. The BP1 export fix is recorded in `2593a64`.
 - Added standalone IDEF0, DFD, and IDEF3 process model roots (alongside hybrid decomposition), native BPwin 4.1 PMXML IDEF0 import (`native-xml.ts`, `native-pmxml.ts`), CASEMODEL/BPwin desktop chrome and native toolbar glyphs, ModelMart offline connection notice and toolbar, canvas shortcut context menu, and high-magnification sheet scrollbars.
 - Added modern Figma-style UX ergonomics: layout-independent (`event.code`) single-key tool shortcuts (`V`, `R`, `A`/`L`, `T`, `S`, `E`, `D`, `J`, `F`, `I`, `U`, `O`, `K`), live 60fps feedback with live edge re-routing during node/anchor drag, `NodeResizer` resize, arrow label drag, and orthogonal segment drag (1 atomic Undo entry on release), plus `Ctrl+Z`/`Ctrl+Shift+Z`/`Ctrl+Y`, `Ctrl+X/C/V/D/A`, `Ctrl+O`, zoom/fit/grid shortcuts, arrow nudging, `Space`-pan, `Shift+Drag` marquee selection, and a `Shift+?`/`F1` shortcuts reference dialog.

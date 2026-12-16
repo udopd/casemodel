@@ -40,9 +40,10 @@ export function ToolPalette({ showExtensions }: { showExtensions: boolean }) {
     return model.diagrams.find((d) => d.nodes.some((n) => n.id === dec.parentNode))?.id ?? null;
   })();
 
-  const selectedNodeId = selection?.ids.find((id) =>
-    diag?.nodes.some((n) => n.id === id),
-  );
+  const selectedNodeId = diag?.nodes.find(n =>
+    selection?.ids.some(id => id === n.id) &&
+    (n.kind === 'activity' || n.kind === 'process' || n.kind === 'uow'),
+  )?.id;
   const childDiagramId = selectedNodeId
     ? model.decompositions.find((d) => d.parentNode === selectedNodeId)?.child ?? null
     : null;
@@ -214,7 +215,7 @@ export function ToolPalette({ showExtensions }: { showExtensions: boolean }) {
             if (childDiagramId) {
               store.getState().openDiagramWindow(childDiagramId);
             } else if (selectedNodeId) {
-              store.getState().setActiveDialog({ kind: 'decompose', nodeId: selectedNodeId as never });
+              store.getState().setActiveDialog({ kind: 'decompose', nodeId: selectedNodeId });
             }
           }}
           title={t.goChild}

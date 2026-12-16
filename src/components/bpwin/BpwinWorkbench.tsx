@@ -364,7 +364,7 @@ export function BpwinWorkbench() {
         ref={openFileInputRef}
         hidden
         type="file"
-        accept=".json,.bpw.json,.idl,.bpx,.xml"
+        accept=".json,.bpw.json,.bp1,.idl,.bpx,.xml"
         onChange={(ev) => {
           const file = ev.target.files?.[0];
           ev.target.value = '';

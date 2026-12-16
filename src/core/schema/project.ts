@@ -20,5 +20,10 @@ export const projectDocumentSchema = z.object({
   meta: projectMetaSchema,
   models: z.tuple([processModelSchema]),
   presentation: presentationSchema,
+  // Optional source for byte-exact BPwin saves. Older v1 documents omit it.
+  bp1Source: z.object({
+    hex: z.string().max(2_097_152).regex(/^[0-9a-f]+$/),
+    ids: z.array(z.string().min(1).max(128)).max(100_000),
+  }).optional(),
 });
 export type ProjectDocument = z.infer<typeof projectDocumentSchema>;

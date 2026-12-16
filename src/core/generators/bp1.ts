@@ -10,6 +10,7 @@ import {
   endIdSchema,
   modelIdSchema,
   networkIdSchema,
+  vertexIdSchema,
   nodeIdSchema,
   projectIdSchema,
   relationIdSchema,
@@ -21,7 +22,7 @@ import type { Point, Rect, Side } from '../schema/common/primitives';
 import { deriveDisplayCodes, diagramsRootFirst } from '../schema/process/display-codes';
 import type { Boundary, Diagram, Node, Notation, Relation } from '../schema/process/diagram';
 import type { ProcessModel } from '../schema/process/document';
-import type { ProjectDocument } from '../schema/project';
+import { projectDocumentSchema, type ProjectDocument } from '../schema/project';
 import { APP_VERSION } from '../engine/factory';
 import {
   createBp1DiagPostGuidsTemplate,
@@ -612,6 +613,8 @@ interface ExportDiagramLabel {
  * Exports a ProjectDocument to native AllFusion BPwin 4.1 binary `.bp1` format (version 77 / 0x004d).
  */
 export function exportProjectToBp1(doc: ProjectDocument): Uint8Array {
+  const original = originalBp1(doc);
+  if (original) return original;
   const model = doc.models[0];
   const codes = deriveDisplayCodes(model);
   const conceptMap = new Map(model.dictionary.map((c) => [c.id, c]));
@@ -1278,6 +1281,42 @@ export function exportProjectToBp1(doc: ProjectDocument): Uint8Array {
   return writer.finish();
 }
 
+// Only reuse an original binary after reconstructing and comparing its content.
+// The optional source may have come from JSON, so never trust a revision alone.
+function originalBp1(doc: ProjectDocument): Uint8Array | undefined {
+  const source = doc.bp1Source;
+  if (!source || source.hex.length % 2) return;
+  const bytes = new Uint8Array(source.hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = Number.parseInt(source.hex.slice(2 * i, 2 * i + 2), 16);
+  }
+  try {
+    let index = 0;
+    const original = projectFromBytes(bytes, { nextId: () => source.ids[index++] ?? '' }, doc.meta.createdAt);
+    if (!original || index !== source.ids.length) return;
+    const reference = projectDocumentSchema.parse(original);
+    const current = projectDocumentSchema.parse(doc);
+    if (JSON.stringify(reference.presentation) !== JSON.stringify(current.presentation)) return;
+    const before = reference.models[0];
+    const after = current.models[0];
+    const title = before.title;
+    before.title = after.title;
+    if (JSON.stringify(before) !== JSON.stringify(after)) return;
+    if (title === after.title) return bytes;
+
+    // The second length-prefixed model string is the title in both envelopes.
+    const view = new DataView(bytes.buffer);
+    const offset = 592 + view.getUint32(588, true);
+    const writer = new ByteWriter();
+    writer.writeBytes(bytes.subarray(0, offset));
+    writer.writeModelSlotStr(after.title);
+    writer.writeBytes(bytes.subarray(offset + 4 + view.getUint32(offset, true)));
+    return writer.finish();
+  } catch {
+    return;
+  }
+}
+
 function skipBp1Guid(reader: ByteReader): void {
   if (reader.readU32() !== 0) reader.skip(20);
 }
@@ -1288,6 +1327,7 @@ function skipBp1ModelTables(
   attributeCap: number,
   dataUsageCap: number,
   fontCap: number,
+  compact: boolean,
 ): void {
   for (let index = 0; index < entityCap; index += 1) {
     if (reader.readU8() === 0) continue;
@@ -1296,7 +1336,7 @@ function skipBp1ModelTables(
     const stringFlags = [reader.readU32(), reader.readU32(), reader.readU32()];
     reader.skip(2);
     for (const flag of stringFlags) {
-      if (flag !== 0) reader.readLenStr();
+      if (flag !== 0 && flag !== 0xffffffff) reader.readLenStr();
     }
   }
 
@@ -1306,7 +1346,7 @@ function skipBp1ModelTables(
     const stringFlags = [reader.readU32(), reader.readU32(), reader.readU32()];
     reader.skip(10);
     for (const flag of stringFlags) {
-      if (flag !== 0) reader.readLenStr();
+      if (flag !== 0 && flag !== 0xffffffff) reader.readLenStr();
     }
     skipBp1Guid(reader);
   }
@@ -1316,12 +1356,12 @@ function skipBp1ModelTables(
     skipBp1Guid(reader);
   }
 
-  // Two model references followed by two named profile links.
+  // Compact files have only one named profile link.
   for (let index = 0; index < 2; index += 1) {
     reader.skip(14);
     skipBp1Guid(reader);
   }
-  for (let index = 0; index < 2; index += 1) {
+  for (let index = 0; index < (compact ? 1 : 2); index += 1) {
     skipBp1Guid(reader);
     if (reader.readU32() !== 0) reader.readLenStr();
   }
@@ -1371,17 +1411,21 @@ export function parseBp1(bytes: Uint8Array): ParsedBp1Model | null {
     }
 
     const title = modelStrings[1] ?? '';
-    const project = modelStrings[2] ?? '';
-    const viewpoint = modelStrings[3] ?? '';
-    const purpose = modelStrings[4] ?? '';
-    const status = modelStrings[5] || 'WORKING';
+    // The compact envelope omits both grid strings and stores author before status.
+    const bitmap = reader.offset + 12;
+    const compact = decodeWin1251(bytes.subarray(bitmap + 4, bitmap + 19)) === 'Default Bitmap\0';
+    const project = modelStrings[compact ? 3 : 2] ?? '';
+    const viewpoint = compact ? '' : modelStrings[3] ?? '';
+    const purpose = compact ? '' : modelStrings[4] ?? '';
+    const status = modelStrings[compact ? 4 : 5] || 'WORKING';
     const nodePrefix = modelStrings[6] || 'A';
     const durationUnit = modelStrings[7] || 'Days';
 
-    // Post-strings envelope: 2 pointers (8B) + 2 grid layout strings + 12B + "Default Bitmap\0" + BMP + 41B pre-activity
-    reader.skip(8);
-    reader.readLenStr(); // Entity=...
-    reader.readLenStr(); // Attribute=...
+    if (!compact) {
+      reader.skip(8);
+      reader.readLenStr();
+      reader.readLenStr();
+    }
     reader.skip(12);
     const bmpLabel = reader.readLenStr();
     if (bmpLabel !== 'Default Bitmap') return null;
@@ -1432,7 +1476,7 @@ export function parseBp1(bytes: Uint8Array): ParsedBp1Model | null {
       const actStatus = pStat !== 0 ? reader.readLenStr() : '';
       parsedAct += 1;
       activities.push({
-        index: activities.length,
+        index: i,
         used: true,
         flags,
         duration,
@@ -1473,7 +1517,7 @@ export function parseBp1(bytes: Uint8Array): ParsedBp1Model | null {
       const arrStatus = pStat !== 0 ? reader.readLenStr() : '';
       parsedArr += 1;
       arrows.push({
-        index: arrows.length,
+        index: i,
         used: true,
         flags,
         name,
@@ -1483,6 +1527,8 @@ export function parseBp1(bytes: Uint8Array): ParsedBp1Model | null {
       });
     }
 
+    if (parsedAct !== actUsed || parsedArr !== arrUsed) return null;
+
     // Extra pool unused slots (e.g. 10 - 0 = 10 zero bytes)
     if (extraCap > extraUsed) {
       reader.skip(extraCap - extraUsed);
@@ -1491,7 +1537,7 @@ export function parseBp1(bytes: Uint8Array): ParsedBp1Model | null {
     if (legacyExport) {
       reader.skip(LEGACY_PALETTE_AND_FONTS_SIZE);
     } else {
-      skipBp1ModelTables(reader, entityCap, attrCap, dataUsageCap, fontCap);
+      skipBp1ModelTables(reader, entityCap, attrCap, dataUsageCap, fontCap, compact);
     }
 
     // Diagrams
@@ -1526,9 +1572,9 @@ export function parseBp1(bytes: Uint8Array): ParsedBp1Model | null {
       reader.readU32(); // c0
       reader.readU32(); // arrUsed
       const arrCap = reader.readU32();
-      reader.readU32(); // hSegUsed
+      const hUsed = reader.readU32();
       const hSegCap = reader.readU32();
-      reader.readU32(); // vSegUsed
+      const vUsed = reader.readU32();
       const vSegCap = reader.readU32();
       reader.readU32(); // noteUsed
       const noteCap = reader.readU32();
@@ -1536,6 +1582,7 @@ export function parseBp1(bytes: Uint8Array): ParsedBp1Model | null {
       const lblCap = reader.readU32();
       reader.readU32(); // boxUsed
       const boxCap = reader.readU32();
+      if (hUsed > hSegCap || vUsed > vSegCap) return null;
       reader.skip(0x97 - 52);
 
       const boxes: ParsedBp1Box[] = [];
@@ -1569,7 +1616,7 @@ export function parseBp1(bytes: Uint8Array): ParsedBp1Model | null {
         reader.readU16();
         const sFlags = reader.readU8();
         const lineStyle = reader.readU8();
-        if (a1 !== 0 || a2 !== 0 || coord !== 0) {
+        if (i < hUsed) {
           hSegs.push({ axis: 'h', coord, a1, a2, arrInstIdx, t1, t2, b1, b2, flags: sFlags, lineStyle });
         }
       }
@@ -1588,7 +1635,7 @@ export function parseBp1(bytes: Uint8Array): ParsedBp1Model | null {
         reader.readU16();
         const sFlags = reader.readU8();
         const lineStyle = reader.readU8();
-        if (a1 !== 0 || a2 !== 0 || coord !== 0) {
+        if (i < vUsed) {
           vSegs.push({ axis: 'v', coord, a1, a2, arrInstIdx, t1, t2, b1, b2, flags: sFlags, lineStyle });
         }
       }
@@ -1654,6 +1701,7 @@ export function parseBp1(bytes: Uint8Array): ParsedBp1Model | null {
       reader.readU8(); // trailing 0x00 byte
     }
 
+    if (reader.remaining !== 0) return null;
     return {
       formatVersion,
       title,
@@ -1673,14 +1721,88 @@ export function parseBp1(bytes: Uint8Array): ParsedBp1Model | null {
   }
 }
 
+function pointOf(s: ParsedBp1Segment, start: boolean): Point {
+  const a = start ? s.a1 : s.a2;
+  return s.axis === 'h' ? { x: a, y: s.coord } : { x: s.coord, y: a };
+}
+
+function unscalePoint(pt: Point): Point {
+  return {
+    x: KIT_DIAGRAM_RECT.x + (pt.x - BP_ACTIVE_LEFT) / BP_ACTIVE_WIDTH * KIT_DIAGRAM_RECT.width,
+    y: KIT_DIAGRAM_RECT.y + (pt.y - BP_ACTIVE_TOP) / BP_ACTIVE_HEIGHT * KIT_DIAGRAM_RECT.height,
+  };
+}
+
+function pointKey(pt: Point): string {
+  return pt.x + ',' + pt.y;
+}
+
+// Horizontal and vertical pools are separate. Only directed endpoints of the
+// same arrow instance form bends. A crossing alone never creates a vertex.
+function readPaths(pd: ParsedBp1Diagram, notation: Notation) {
+  const groups = new Map<number, ParsedBp1Segment[]>();
+  for (const s of [...pd.hSegs, ...pd.vSegs]) {
+    const list = groups.get(s.arrInstIdx) ?? [];
+    list.push(s);
+    groups.set(s.arrInstIdx, list);
+  }
+  const paths = [];
+  for (const ai of pd.arrowInstances) {
+    const group = groups.get(ai.index);
+    if (!group) continue;
+    const starts = new Map<string, ParsedBp1Segment[]>();
+    for (const s of group) {
+      const key = pointKey(pointOf(s, true));
+      const list = starts.get(key) ?? [];
+      list.push(s);
+      starts.set(key, list);
+    }
+    const ends = new Set(group.map(s => pointKey(pointOf(s, false))));
+    let next: ParsedBp1Segment | undefined = group.find(s => s.b1 >= 0 || (s.flags & 32) || !ends.has(pointKey(pointOf(s, true)))) ?? group[0];
+    const segs: ParsedBp1Segment[] = [];
+    while (next) {
+      const list = starts.get(pointKey(pointOf(next, true)))!;
+      list.splice(list.indexOf(next), 1);
+      segs.push(next);
+      next = starts.get(pointKey(pointOf(next, false)))?.[0];
+    }
+    if (segs.length !== group.length) throw new Error('Disconnected BPwin segments');
+    const first = segs[0]!;
+    const last = segs[segs.length - 1]!;
+    const source = first.b1 < 0 && !(first.flags & 32) ? pointKey(pointOf(first, true)) : undefined;
+    const target = last.b2 < 0 && !(last.flags & 64) ? pointKey(pointOf(last, false)) : undefined;
+    paths.push({ ai, segs, source, target });
+  }
+  if (notation !== 'DFD') return paths;
+
+  // DFD has no vertex records. Expand shared trunks into complete data flows.
+  const flows = [];
+  const pending = paths.filter(p => !p.source);
+  let budget = 4 * (pd.hSegs.length + pd.vSegs.length);
+  while (pending.length) {
+    const path = pending.pop()!;
+    if (!path.target) flows.push(path);
+    else {
+      const arms = paths.filter(p => p.source === path.target);
+      if (!arms.length) throw new Error('Missing BPwin data flow arm');
+      for (const arm of arms) {
+        budget -= path.segs.length + arm.segs.length;
+        if (budget < 0) throw new Error('Excessive BPwin flow expansion');
+        pending.push({ ...arm, source: undefined, segs: [...path.segs, ...arm.segs] });
+      }
+    }
+  }
+  return flows;
+}
+
 function unscaleRectFromBp(box: ParsedBp1Box): Rect {
   const x = Math.round(KIT_DIAGRAM_RECT.x + ((box.x1 - BP_ACTIVE_LEFT) / BP_ACTIVE_WIDTH) * KIT_DIAGRAM_RECT.width);
   const y = Math.round(KIT_DIAGRAM_RECT.y + ((box.y1 - BP_ACTIVE_TOP) / BP_ACTIVE_HEIGHT) * KIT_DIAGRAM_RECT.height);
-  const w = Math.max(96, Math.round(((box.x2 - box.x1) / BP_ACTIVE_WIDTH) * KIT_DIAGRAM_RECT.width));
-  const h = Math.max(54, Math.round(((box.y2 - box.y1) / BP_ACTIVE_HEIGHT) * KIT_DIAGRAM_RECT.height));
+  const w = Math.max(1, Math.round(((box.x2 - box.x1) / BP_ACTIVE_WIDTH) * KIT_DIAGRAM_RECT.width));
+  const h = Math.max(1, Math.round(((box.y2 - box.y1) / BP_ACTIVE_HEIGHT) * KIT_DIAGRAM_RECT.height));
   return {
-    x: Math.max(KIT_DIAGRAM_RECT.x + 12, Math.min(KIT_DIAGRAM_RECT.x + KIT_DIAGRAM_RECT.width - w - 12, x)),
-    y: Math.max(KIT_DIAGRAM_RECT.y + 12, Math.min(KIT_DIAGRAM_RECT.y + KIT_DIAGRAM_RECT.height - h - 12, y)),
+    x,
+    y,
     width: w,
     height: h,
   };
@@ -1725,6 +1847,24 @@ export function importBp1ToProject(
   ids: IdGeneratorPort,
   nowIso: string,
 ): ProjectDocument | null {
+  const sequence: string[] = [];
+  const project = projectFromBytes(bytes, {
+    nextId(prefix) {
+      const id = ids.nextId(prefix);
+      sequence.push(id);
+      return id;
+    },
+  }, nowIso);
+  // Bound the additional storage cost in local-first projects.
+  if (project && bytes.length <= 1_048_576 && sequence.length <= 100_000) {
+    let hex = '';
+    for (const byte of bytes) hex += byte.toString(16).padStart(2, '0');
+    project.bp1Source = { hex, ids: sequence };
+  }
+  return project;
+}
+
+function projectFromBytes(bytes: Uint8Array, ids: IdGeneratorPort, nowIso: string): ProjectDocument | null {
   const parsed = parseBp1(bytes);
   if (!parsed || parsed.diagrams.length === 0) return null;
 
@@ -1736,6 +1876,8 @@ export function importBp1ToProject(
       ? statusUpper
       : 'WORKING';
 
+  const activities = new Map(parsed.activities.map(a => [a.index, a]));
+  const arrows = new Map(parsed.arrows.map(a => [a.index, a]));
   const nodeIdsByActIdx = new Map<number, NodeId>();
   const diagIds = parsed.diagrams.map(() => diagramIdSchema.parse(ids.nextId('diag')));
   const dictionary: ProcessModel['dictionary'] = [];
@@ -1746,6 +1888,7 @@ export function importBp1ToProject(
   const presNodes: ProjectDocument['presentation']['nodes'] = {};
   const presPages: ProjectDocument['presentation']['pages'] = {};
   const presAnchors: ProjectDocument['presentation']['anchors'] = {};
+  const endOffsets: ProjectDocument['presentation']['endOffsets'] = {};
   const presRelations: ProjectDocument['presentation']['relations'] = {};
   const diagrams: Diagram[] = [];
   const decompositions: ProcessModel['decompositions'] = [];
@@ -1753,11 +1896,11 @@ export function importBp1ToProject(
   for (let i = 0; i < parsed.arrows.length; i += 1) {
     const arr = parsed.arrows[i]!;
     const cid = conceptIdSchema.parse(ids.nextId('conc'));
-    conceptIdByArrIdx.set(i, cid);
+    conceptIdByArrIdx.set(arr.index, cid);
     dictionary.push({
       id: cid,
       kind: 'flow',
-      name: arr.name || `Arrow ${i + 1}`,
+      name: arr.name,
       definition: arr.definition,
       parts: [],
     });
@@ -1773,7 +1916,7 @@ export function importBp1ToProject(
     for (const box of pd.boxes) {
       if (boxByActIdx.has(box.actIdx)) continue;
       boxByActIdx.set(box.actIdx, box);
-      const act = parsed.activities[box.actIdx];
+      const act = activities.get(box.actIdx);
       const nodeId = nodeIdSchema.parse(ids.nextId('node'));
       nodeIdsByActIdx.set(box.actIdx, nodeId);
 
@@ -1821,73 +1964,68 @@ export function importBp1ToProject(
     const relations: Relation[] = [];
     const networks: Diagram['networks'] = [];
 
-    // Reconstruct relations from ArrowInstances & their HSeg/VSeg endpoints
-    for (const ai of pd.arrowInstances) {
-      const segs: ParsedBp1Segment[] = [
-        ...pd.hSegs.filter((s) => s.arrInstIdx === ai.index),
-        ...pd.vSegs.filter((s) => s.arrInstIdx === ai.index),
-      ];
-      if (segs.length === 0) continue;
-
-      const labelEntry =
-        pd.labels.find((l) => l.arrInstIdx === ai.index) ??
-        (ai.labelIdx >= 0 ? pd.labels[ai.labelIdx] : undefined);
-      const mArrIdx = labelEntry ? labelEntry.modelArrowIdx : -1;
-      const cid =
-        (mArrIdx >= 0 ? conceptIdByArrIdx.get(mArrIdx) : undefined) ??
-        conceptIdByArrIdx.get(0);
-      if (!cid && notation !== 'IDEF3') continue;
-
-      // Determine overall start/end across segments for this instance
-      const fromSeg = segs.find((s) => s.t1 === 2000 || s.t1 === 5000) ?? segs[0]!;
-      const toSeg = [...segs].reverse().find((s) => s.t2 === 2000 || s.t2 === 5000) ?? segs[segs.length - 1]!;
-      const pStart: Point = fromSeg.axis === 'h'
-        ? { x: fromSeg.a1, y: fromSeg.coord }
-        : { x: fromSeg.coord, y: fromSeg.a1 };
-      const pEnd: Point = toSeg.axis === 'h'
-        ? { x: toSeg.a2, y: toSeg.coord }
-        : { x: toSeg.coord, y: toSeg.a2 };
-
-      const fromNodeId = fromSeg.t1 === 2000 ? nodeIdsByActIdx.get(fromSeg.b1) : undefined;
-      const toNodeId = toSeg.t2 === 2000 ? nodeIdsByActIdx.get(toSeg.b2) : undefined;
-      if (!fromNodeId && !toNodeId) continue;
-      if (notation === 'IDEF3' && (!fromNodeId || !toNodeId)) continue;
-
-      const makeEndpoint = (
-        seg: ParsedBp1Segment,
-        pt: Point,
-        isFrom: boolean,
-        nodeId: NodeId | undefined,
-      ): Relation['from']['at'] => {
-        const t = isFrom ? seg.t1 : seg.t2;
-        const bAct = isFrom ? seg.b1 : seg.b2;
-        if (t === 2000 && nodeId) {
-          const box = boxByActIdx.get(bAct);
-          const side = box ? inferAttachmentSide(box, pt) : 'left';
-          return { node: nodeId, side };
+    const paths = readPaths(pd, notation);
+    const vertices = new Map<string, Diagram['networks'][number]['vertices'][number]>();
+    const owners = new Map<string, Diagram['networks'][number]>();
+    const labels = new Map(pd.labels.map(l => [l.index, l]));
+    const unnamed = new Map<number, ConceptId>();
+    for (const { ai, segs, source, target } of paths) {
+      const labelEntry = labels.get(ai.labelIdx);
+      const mArrIdx = labelEntry?.modelArrowIdx ?? -1;
+      let cid = conceptIdByArrIdx.get(mArrIdx);
+      if (!cid && notation !== 'IDEF3') {
+        const key = ai.labelIdx < 0 ? -1 - ai.index : ai.labelIdx;
+        cid = unnamed.get(key);
+        if (!cid) {
+          cid = conceptIdSchema.parse(ids.nextId('conc'));
+          unnamed.set(key, cid);
+          dictionary.push({ id: cid, kind: 'flow', name: '', definition: '', parts: [] });
         }
-        const bId = boundaryIdSchema.parse(ids.nextId('bnd'));
-        const side = inferBoundarySide(pt, seg.axis);
-        const targetConcept = cid ?? conceptIdByArrIdx.values().next().value!;
-        boundaries.push({
-          id: bId,
-          side,
-          order: boundaries.length,
-          concept: targetConcept,
-          origin: 'authored',
-        });
-        presAnchors[bId] = {
-          x: Math.round(KIT_DIAGRAM_RECT.x + ((pt.x - BP_ACTIVE_LEFT) / BP_ACTIVE_WIDTH) * KIT_DIAGRAM_RECT.width),
-          y: Math.round(KIT_DIAGRAM_RECT.y + ((pt.y - BP_ACTIVE_TOP) / BP_ACTIVE_HEIGHT) * KIT_DIAGRAM_RECT.height),
-        };
-        return { boundary: bId };
+      }
+      const first = segs[0]!;
+      const last = segs[segs.length - 1]!;
+      const pStart = pointOf(first, true);
+      const pEnd = pointOf(last, false);
+      const makeEndpoint = (act: number, pt: Point, axis: 'h' | 'v', key?: string): Relation['from']['at'] => {
+        if (act >= 0) {
+          const box = boxByActIdx.get(act);
+          const node = nodeIdsByActIdx.get(act);
+          if (!box || !node) throw new Error('Unknown BPwin box');
+          return { node, side: inferAttachmentSide(box, pt) };
+        }
+        if (key && notation === 'IDEF0') {
+          let vertex = vertices.get(key);
+          if (!vertex) {
+            vertex = {
+              id: vertexIdSchema.parse(ids.nextId('vtx')),
+              kind: paths.filter(p => p.source === key).length > 1 ? 'branch' : 'join',
+            };
+            vertices.set(key, vertex);
+            presAnchors[vertex.id] = unscalePoint(pt);
+          }
+          return { vertex: vertex.id };
+        }
+        if (!cid) throw new Error('Missing BPwin endpoint');
+        const id = boundaryIdSchema.parse(ids.nextId('bnd'));
+        boundaries.push({ id, side: inferBoundarySide(pt, axis), order: boundaries.length, concept: cid, origin: 'authored' });
+        presAnchors[id] = unscalePoint(pt);
+        return { boundary: id };
       };
 
-      const fromAt = makeEndpoint(fromSeg, pStart, true, fromNodeId);
-      const toAt = makeEndpoint(toSeg, pEnd, false, toNodeId);
+      const fromAt = makeEndpoint(first.b1, pStart, first.axis, source);
+      const toAt = makeEndpoint(last.b2, pEnd, last.axis, target);
       const relId = relationIdSchema.parse(ids.nextId('rel'));
       const fromEnd = { id: endIdSchema.parse(ids.nextId('end')), at: fromAt, order: 0 };
       const toEnd = { id: endIdSchema.parse(ids.nextId('end')), at: toAt, order: 0 };
+
+      for (const [end, boxId, point] of [[fromEnd, first.b1, pStart], [toEnd, last.b2, pEnd]] as const) {
+        const box = boxByActIdx.get(boxId);
+        if (!box || !('node' in end.at)) continue;
+        const fraction = end.at.side === 'left' || end.at.side === 'right'
+          ? (point.y - box.y1) / (box.y2 - box.y1)
+          : (point.x - box.x1) / (box.x2 - box.x1);
+        endOffsets[end.id] = Math.max(0, Math.min(1, fraction));
+      }
 
       if (notation === 'DFD') {
         relations.push({
@@ -1899,7 +2037,7 @@ export function importBp1ToProject(
           arrowHead: segs.some((s) => s.lineStyle === 0x03) ? 'double' : 'single',
         });
       } else if (notation === 'IDEF3') {
-        const lblText = parsed.arrows[mArrIdx]?.name ?? '';
+        const lblText = arrows.get(mArrIdx)?.name ?? '';
         relations.push({
           id: relId,
           kind: 'precedence',
@@ -1908,8 +2046,22 @@ export function importBp1ToProject(
           label: lblText,
         });
       } else {
-        const netId = networkIdSchema.parse(ids.nextId('net'));
-        networks.push({ id: netId, vertices: [] });
+        const a = source ? owners.get(source) : undefined;
+        const b = target ? owners.get(target) : undefined;
+        const net: Diagram['networks'][number] = a ?? b ?? { id: networkIdSchema.parse(ids.nextId('net')), vertices: [] };
+        if (!a && !b) networks.push(net);
+        if (a && b && a !== b) {
+          a.vertices.push(...b.vertices);
+          for (const [key, owner] of owners) if (owner === b) owners.set(key, a);
+          for (const r of relations) if (r.kind === 'segment' && r.network === b.id) r.network = a.id;
+          networks.splice(networks.indexOf(b), 1);
+        }
+        for (const key of [source, target]) {
+          if (!key || owners.has(key)) continue;
+          owners.set(key, net);
+          net.vertices.push(vertices.get(key)!);
+        }
+        const netId = net.id;
         relations.push({
           id: relId,
           kind: 'segment',
@@ -1920,16 +2072,21 @@ export function importBp1ToProject(
         });
       }
 
-      if (labelEntry) {
-        const lx = Math.round(((labelEntry.left + labelEntry.right) / 2 - BP_ACTIVE_LEFT) / BP_ACTIVE_WIDTH * KIT_DIAGRAM_RECT.width + KIT_DIAGRAM_RECT.x);
-        const ly = Math.round(((labelEntry.top + labelEntry.bottom) / 2 - BP_ACTIVE_TOP) / BP_ACTIVE_HEIGHT * KIT_DIAGRAM_RECT.height + KIT_DIAGRAM_RECT.y);
-        presRelations[relId] = { waypoints: [], labelAt: { x: lx, y: ly } };
-      }
+      const waypoints = segs.slice(1).map(s => unscalePoint(pointOf(s, true)));
+      const labelAt = labelEntry && labelEntry.arrInstIdx === ai.index
+        ? unscalePoint({ x: (labelEntry.left + labelEntry.right) / 2, y: (labelEntry.top + labelEntry.bottom) / 2 })
+        : undefined;
+      presRelations[relId] = { waypoints, labelAt };
+    }
+    for (const node of nodes) {
+      if (node.kind !== 'junction') continue;
+      const incoming = relations.filter(r => 'node' in r.to.at && r.to.at.node === node.id).length;
+      if (incoming > 1) node.intent = 'in';
     }
 
     const diagTitle = dIdx === 0
       ? (parsed.title || 'Контекст')
-      : (cleanBpwinName(parsed.activities[pd.parentActIdx]?.name ?? '', `Диаграмма ${pd.nodeCode || dIdx + 1}`));
+      : (cleanBpwinName(activities.get(pd.parentActIdx)?.name ?? '', `Диаграмма ${pd.nodeCode || dIdx + 1}`));
 
     diagrams.push({
       id: diagId,
@@ -1959,15 +2116,17 @@ export function importBp1ToProject(
           id: decompositionIdSchema.parse(ids.nextId('dec')),
           parentNode,
           child: diagId,
-          policy: notation === 'DFD' ? 'toDfd' : notation === 'IDEF3' ? 'toIdef3' : 'icom',
+          policy: notation === 'DFD'
+            ? (activities.get(pd.parentActIdx)?.boxType === 2 ? 'balance' : 'toDfd')
+            : notation === 'IDEF3'
+              ? (activities.get(pd.parentActIdx)?.boxType === 3 ? 'scenario' : 'toIdef3')
+              : 'icom',
           bindings: [],
         });
       }
     }
   }
 
-  // Filter unused parentless store/external/referent entries only if empty? No, all valid.
-  // Ensure every node's vertices referenced cleanly (none needed).
   const rootDiagId = diagIds[0]!;
 
   return {
@@ -2003,7 +2162,7 @@ export function importBp1ToProject(
     presentation: {
       nodes: presNodes,
       anchors: presAnchors,
-      endOffsets: {},
+      endOffsets,
       relations: presRelations,
       styles: {},
       pages: presPages,

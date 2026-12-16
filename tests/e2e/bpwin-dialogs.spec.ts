@@ -104,3 +104,44 @@ test('creates a standalone DFD at startup and a standalone IDEF3 through the Fil
   await expect(page.getByTestId('tool-uow')).toBeVisible();
   await expect(page.getByTestId('bpwin-workbench')).toContainText(idef3Title);
 });
+
+test('down arrow supports DFD to IDEF3 to IDEF0 on nested work', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('./editor/?demo=1');
+  await page.getByTestId('menubar-file').click();
+  await page.getByTestId('menu-file-new').click();
+  const dialog = page.getByTestId('dialog-new-model');
+  await dialog.getByLabel('Название модели').fill('Декомпозиция процесса');
+  await dialog.getByRole('radio', { name: /DFD/ }).check();
+  await dialog.getByRole('button', { name: 'ОК', exact: true }).click();
+  await page.getByTestId('dialog-new-model-properties').getByRole('button', { name: 'ОК', exact: true }).click();
+  for (const [policy, tool] of [['toIdef3', 'uow'], ['icom', 'activity']] as const) {
+    await page.getByTestId(/^rf__node-/).filter({ visible: true }).first().click();
+    await page.getByTestId('tool-go-child').click();
+    await expect(page.getByTestId('dialog-decompose').getByTestId(/^decompose-(?!confirm)/)).toHaveCount(3);
+    await page.getByTestId('decompose-' + policy).check();
+    await page.getByTestId('decompose-confirm').click();
+    await expect(page.getByTestId('tool-' + tool)).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});
+
+test('opens the local native BPwin reference and saves it without changes', async ({ page }) => {
+  const sample = process.env.BP1_GAME_SAMPLE;
+  test.skip(!sample, 'Set BP1_GAME_SAMPLE to a local BPwin reference');
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('./?welcome=1');
+  await page.getByTestId('startup-dialog').getByLabel('Открыть модель', { exact: true }).check();
+  const input = page.getByTestId('startup-import-file');
+  await expect(input).toHaveAttribute('accept', /\.bp1/);
+  await input.setInputFiles({ name: 'Игра.BP1', mimeType: 'application/octet-stream', buffer: await readFile(sample!) });
+  await expect(page.getByTestId('bpwin-workbench')).toContainText('Разработка компьютерной игры');
+  await page.getByTestId('menubar-file').click();
+  const download = page.waitForEvent('download');
+  await page.getByTestId('menu-export-bp1').click();
+  const saved = await readFile(await (await download).path());
+  expect(saved.equals(await readFile(sample!))).toBe(true);
+  expect(errors).toEqual([]);
+});
