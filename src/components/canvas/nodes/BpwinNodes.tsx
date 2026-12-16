@@ -260,10 +260,10 @@ export const BpwinNodeView = memo(function BpwinNodeView({
           backgroundColor: fillCol,
           border: `${lw}px solid ${borderCol}`,
           borderRadius: isYourdon ? '9999px' : '14px',
-          color: 'black',
+          color: selected ? 'var(--canvas-paper)' : 'black',
         }}
       >
-        {selected && <div data-testid="node-selection" className={styles.selection} aria-hidden="true" />}
+        {selected && <div className={styles.selection} aria-hidden="true" />}
         <BpwinNodeResizer isVisible={selected} nodeId={data.nodeId} minWidth={100} minHeight={64} />
         {!isYourdon && (
           <div
@@ -365,9 +365,9 @@ export const BpwinNodeView = memo(function BpwinNodeView({
     return (
       <div
         className={`relative flex h-full w-full select-none flex-col ${styles.activity}`}
-        style={{ backgroundColor: fillCol, border: `${lw}px solid ${borderCol}`, color: 'black' }}
+        style={{ backgroundColor: fillCol, border: `${lw}px solid ${borderCol}`, color: selected ? 'var(--canvas-paper)' : 'black' }}
       >
-        {selected && <div data-testid="node-selection" className={styles.selection} aria-hidden="true" />}
+        {selected && <div className={styles.selection} aria-hidden="true" />}
         <BpwinNodeResizer isVisible={selected} nodeId={data.nodeId} minWidth={120} minHeight={64} />
         <div className="flex-1 flex items-center justify-center text-center px-2 leading-snug" style={textStyle}>
           {renderLabelOrEditor()}
@@ -498,7 +498,7 @@ export const BpwinNodeView = memo(function BpwinNodeView({
         ...textStyle,
       }}
     >
-      {selected && !isTree && <div data-testid="node-selection" className={styles.selection} aria-hidden="true" />}
+      {selected && !isTree && <div className={styles.selection} aria-hidden="true" />}
       {!isTree && <BpwinNodeResizer isVisible={selected} nodeId={data.nodeId} minWidth={110} minHeight={60} />}
       {!isTree && (
         <svg className="pointer-events-none absolute top-0 left-0 h-[6px] w-[6px]" viewBox="0 0 6 6" aria-hidden="true">
