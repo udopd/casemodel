@@ -61,7 +61,8 @@
   --bpwin-inactive-title-1: #7a96df;
   --bpwin-inactive-title-2: #d8e4f8;
   --bpwin-selection: #0a246a;
-  --bpwin-mdi-bg: #808080;
+  --canvas-paper: #fbf8ee;
+  --bpwin-mdi-bg: var(--canvas-paper);
   --bpwin-canvas: #ffffff;
   --bpwin-border: #aca899;
 }
@@ -196,7 +197,6 @@ textarea:focus-visible {
   --bpwin-face: #f0f0f0;
   --bpwin-face-light: #fff;
   --bpwin-selection: #0078d7;
-  --bpwin-mdi-bg: #ababab;
   background: var(--bpwin-face);
   color: #000;
   font: 12px/1.35 Tahoma, 'Segoe UI', sans-serif;

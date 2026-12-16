@@ -6,6 +6,9 @@ test('drawing objects expose a native-style shortcut menu and activity selection
   const activity = canvas.locator('.react-flow__node').filter({ hasText: 'Обработать заказ клиента' }).first();
   const menu = page.getByTestId('diagram-context-menu');
   await expect(activity).toBeVisible();
+  const paper = 'rgb(251, 248, 238)';
+  await expect(page.getByTestId('mdi-workspace')).toHaveCSS('background-color', paper);
+  await expect(canvas.locator('.react-flow').first()).toHaveCSS('background-color', paper);
   await activity.focus();
   await page.keyboard.press('Shift+F10');
   await expect(menu.getByRole('menuitem', { name: 'Имя…', exact: true })).toBeFocused();
