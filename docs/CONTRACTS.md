@@ -73,6 +73,8 @@ A live parent end attaches to the decomposed node. All targets belong to its chi
 | IDEF0 activity → IDEF0 | `icom` creates one distinct child boundary per unsuppressed parent incidence, sharing its concept, side and order. A boundary can exist before the user connects it. |
 | IDEF0 activity → DFD or IDEF3 | `toDfd` and `toIdef3` start with pending candidates. The user accepts child data boundaries or an explicit entity/store mapping for DFD, or child scenario nodes for IDEF3. An explicit exclusion records a reason. A mechanism alone cannot create a store. |
 | DFD process → DFD | `balance` maps parent flow ends to child boundaries. A child flow from a boundary enters the child, a flow to it leaves. Any side is legal. Compare direction and concept IDs or the sets of atomic concepts in declared compositions. Hybrid balancing uses accepted data mappings. |
+| DFD process → IDEF0 or IDEF3 | Use `icom` for IDEF0 and `toIdef3` for scenario mapping. Keep existing flow identities. |
+| IDEF3 UOW → IDEF0 or DFD | Use `icom` or `toDfd`. Execution links do not generate data concepts. |
 | IDEF3 UOW → IDEF3 | `scenario` links the decomposition by UOW identity. It creates no boundary projections. |
 
 On a parent edit, reconcile descendants in hierarchy order inside the same command. Reuse matching end and binding IDs. Renames follow the shared concept. Role/order changes update generated defaults and labels. New eligible incidences create projections or candidates according to policy. A reconnect to a different owning node removes the old parent's incidence from reconciliation and adds it at the new owner. Reordering or splitting a segment never requires matching names. Changing a child's notation requires an explicit replacement operation.
@@ -237,3 +239,9 @@ Directory entries include descendants. Each stream owns `tests/unit/<stream>/` a
 | delivery | `.github/workflows/`, `deploy/`, `Dockerfile`, `.dockerignore`. Package and release the static build. | Uses the integrator's npm scripts and `out/`. Image verification needs a real production build. | Run the five gates, smoke-test the packaged static site and verify rollback to the previous image. |
 
 **Handoff.** S1 supplies the buildable shell. S2 implementation supplies shared types/ports and a small fixture (one IDEF0 root, child, stable binding, wrong-side segment and manual bounds). S3 verifies these through the five required commands. Once that gate passes, all six feature streams can start against the shared fixture and port doubles. Real cross-stream acceptance follows the dependencies above. The fixed-position prototype gates routed canvas acceptance. Rule-source selection, IDEF3 marker and KIT frame reference fixtures, and storage headroom on a representative 20-diagram document remain qualification work at the gates in [the baseline](ARCHITECTURE.md#15-remaining-decisions-and-risks).
+
+## Native BPwin v77 interchange
+
+The optional v1 field `bp1Source` holds the original bytes as lowercase hex and the injected ID sequence for files up to 1 MiB and 100,000 IDs. It travels with the local project, including JSON backups. It may include historical names, author details and native tables absent from the canvas. Remove this field when sanitizing a document. Older v1 documents and larger files use the normal native writer.
+
+The exporter replays the source and compares model and presentation before retaining original bytes. A model title change alone can replace the length-prefixed title. Other edits rebuild supported process diagrams. Unmapped native tables, formatting and auxiliary views are not guaranteed to survive rebuilding. Shared DFD trunks become complete data flows. No desktop compatibility claim follows from a CASEMODEL round trip.

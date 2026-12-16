@@ -1,3 +1,4 @@
+import { childPolicies } from '../../schema/process/decomposition';
 import { createDefaultPagePresentation } from '../../layout/kit-frame';
 import { err, ok, type Result } from '../../ports/result';
 import type { Action, Change, Edit, EditError } from '../../schema/commands/actions';
@@ -187,13 +188,7 @@ export function applyCoreAction(
         return err({ code: 'conflict' });
       }
       const childNotation = notationForPolicy(action.policy);
-      if (parentNode.kind === 'activity') {
-        // IDEF0 activity can decompose to IDEF0, DFD, or IDEF3
-      } else if (parentNode.kind === 'process' && childNotation !== 'DFD') {
-        return err({ code: 'invalidStructure' });
-      } else if (parentNode.kind === 'uow' && childNotation !== 'IDEF3') {
-        return err({ code: 'invalidStructure' });
-      } else if (parentNode.kind !== 'process' && parentNode.kind !== 'uow') {
+      if (!childPolicies(parentNode.kind).includes(action.policy)) {
         return err({ code: 'invalidStructure' });
       }
 

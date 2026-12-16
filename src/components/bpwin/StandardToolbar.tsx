@@ -115,7 +115,7 @@ export function StandardToolbar({
       >
         <NativeToolGlyph toolbar="standard" cell={5} />
       </button>
-      <input hidden type="file" ref={picker} accept=".json,.bpw.json,.idl,.bpx,.xml"
+      <input hidden type="file" ref={picker} accept=".json,.bpw.json,.bp1,.idl,.bpx,.xml"
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';

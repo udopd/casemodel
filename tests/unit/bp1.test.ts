@@ -1,3 +1,4 @@
+import { createBp1PaletteAndFontsTemplate } from '../../src/core/generators/bp1-template';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -143,4 +144,55 @@ describe('Native BPwin 4.1 (.bp1) binary format', () => {
       }
     }
   });
+});
+
+it('reads a compact header with one profile and rejects truncated pools', () => {
+  const bin = Buffer.from(exportProjectToBp1(createDemoBpwinProject(NOW_ISO, makeDeterministicIds(), 'ru')));
+  let end = 588;
+  for (let i = 0; i < 77; i++) end += 4 + bin.readUInt32LE(end);
+  const bitmap = bin.indexOf('Default Bitmap') - 4;
+  const palette = bin.indexOf(createBp1PaletteAndFontsTemplate());
+  expect(palette).toBeGreaterThan(bitmap);
+  const compact = Buffer.concat([
+    bin.subarray(0, end), bin.subarray(bitmap - 12, palette + 76), bin.subarray(palette + 116),
+  ]);
+  const doc = importBp1ToProject(compact, makeDeterministicIds(), NOW_ISO);
+  expect(doc).toBeTruthy();
+  expect(Buffer.from(exportProjectToBp1(doc!)).equals(compact)).toBe(true);
+  expect(parseBp1(compact.subarray(0, -1))).toBeNull();
+  expect(parseBp1(Buffer.concat([compact, Buffer.of(0)]))).toBeNull();
+});
+
+it('rebuilds edited BPwin nodes instead of returning stale original bytes', () => {
+  const bin = exportProjectToBp1(createDemoBpwinProject(NOW_ISO, makeDeterministicIds(), 'ru'));
+  const project = importBp1ToProject(bin, makeDeterministicIds(), NOW_ISO)!;
+  const root = project.models[0].diagrams[0]!.nodes[0]!;
+  if (root.kind !== 'activity') throw new Error('Expected an activity');
+  root.name = 'Изменённое название';
+  const exported = exportProjectToBp1(project);
+  expect(parseBp1(exported)?.activities[0]?.name).toBe(root.name);
+  expect(decodeProjectDocument(importBp1ToProject(exported, makeDeterministicIds(), NOW_ISO)).ok).toBe(true);
+});
+
+it.skipIf(!process.env.BP1_GAME_SAMPLE)('round-trips the local game development model', () => {
+  const bytes = readFileSync(process.env.BP1_GAME_SAMPLE!);
+  const result = decodeProjectDocument(importBp1ToProject(bytes, makeDeterministicIds(), NOW_ISO));
+  if (!result.ok) throw new Error(result.error);
+  const doc = result.value;
+  expect(Buffer.from(exportProjectToBp1(doc)).equals(bytes)).toBe(true);
+  const model = doc.models[0];
+  expect(model.decompositions).toHaveLength(4);
+  const counts = (project: typeof doc) => project.models[0].diagrams.map(d => [
+    d.notation, d.nodes.length, d.relations.length, d.networks.flatMap(n => n.vertices).length,
+  ]);
+  expect(counts(doc)).toEqual([
+    ['IDEF0', 1, 17, 0], ['IDEF0', 4, 67, 20], ['IDEF0', 4, 56, 18],
+    ['DFD', 11, 27, 0], ['IDEF3', 39, 43, 0],
+  ]);
+  model.title = 'Новая игра';
+  expect(parseBp1(exportProjectToBp1(doc))?.title).toBe(model.title);
+  delete doc.bp1Source;
+  const rebuilt = importBp1ToProject(exportProjectToBp1(doc), makeDeterministicIds(), NOW_ISO);
+  expect(decodeProjectDocument(rebuilt).ok).toBe(true);
+  expect(counts(rebuilt!)).toEqual(counts(doc));
 });

@@ -26,7 +26,7 @@ import {
 } from '../../../core/schema/common/ids';
 import type { Side } from '../../../core/schema/common/primitives';
 import { deriveDisplayCodes } from '../../../core/schema/process/display-codes';
-import type { DecompositionPolicy } from '../../../core/schema/process/decomposition';
+import { childPolicies, type DecompositionPolicy } from '../../../core/schema/process/decomposition';
 import type { JunctionOp, Node } from '../../../core/schema/process/diagram';
 import type { ProjectDocument } from '../../../core/schema/project';
 import { CATALOG } from '../../../i18n/catalog';
@@ -174,26 +174,14 @@ export function DecomposeDialog({
   const parentNode = parentDiag?.nodes.find((n) => n.id === nodeId);
   const existingDec = model.decompositions.find((d) => d.parentNode === nodeId);
 
-  const allowedPolicies: { policy: DecompositionPolicy; label: string; isOstn?: boolean }[] = (() => {
-    if (!parentNode) return [];
-    if (parentNode.kind === 'activity') {
-      return [
-        { policy: 'icom', label: 'IDEF0' },
-        { policy: 'toDfd', label: 'DFD (Gane & Sarson)' },
-        { policy: 'toIdef3', label: 'IDEF3 (PFDD)' },
-      ];
-    }
-    if (parentNode.kind === 'process') {
-      return [{ policy: 'balance', label: 'DFD (Gane & Sarson)' }];
-    }
-    if (parentNode.kind === 'uow') {
-      return [{ policy: 'scenario', label: 'IDEF3 (PFDD)' }];
-    }
-    return [];
-  })();
+  const allowedPolicies = childPolicies(parentNode?.kind ?? '').map(policy => ({
+    policy,
+    label: policy === 'icom' ? 'IDEF0'
+      : policy === 'balance' || policy === 'toDfd' ? 'DFD (Gane & Sarson)' : 'IDEF3 (PFDD)',
+  }));
 
   const [policy, setPolicy] = useState<DecompositionPolicy>(
-    existingDec?.policy ?? allowedPolicies[0]?.policy ?? 'icom',
+    allowedPolicies.find(opt => opt.policy === existingDec?.policy)?.policy ?? allowedPolicies[0]?.policy ?? 'icom',
   );
   const [boxCount, setBoxCount] = useState<number>(policy === 'icom' ? 3 : 2);
   const [title, setTitle] = useState<string>(
@@ -213,6 +201,7 @@ export function DecomposeDialog({
         title: title.trim() || 'Child',
         policy,
       });
+      if (!store.getState().doc.models[0].diagrams.some(d => d.id === childId)) return;
       store.getState().openDiagramWindow(childId);
       onClose();
       return;
@@ -265,6 +254,7 @@ export function DecomposeDialog({
       policy,
       initialNodes,
     });
+    if (!store.getState().doc.models[0].diagrams.some(d => d.id === childId)) return;
     store.getState().openDiagramWindow(childId);
     onClose();
   };
@@ -310,6 +300,7 @@ export function DecomposeDialog({
                   <input
                     type="radio"
                     name="decomp-policy"
+                    data-testid={`decompose-${opt.policy}`}
                     checked={policy === opt.policy}
                     onChange={() => setPolicy(opt.policy)}
                   />

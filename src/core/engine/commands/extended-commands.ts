@@ -1,7 +1,9 @@
+import { childPolicies } from '../../schema/process/decomposition';
 import { createDefaultPagePresentation } from '../../layout/kit-frame';
 import { err, ok, type Result } from '../../ports/result';
 import type { Action, Change, Edit, EditError } from '../../schema/commands/actions';
 import {
+  asEntityId,
   boundaryIdSchema,
   conceptIdSchema,
   diagramIdSchema,
@@ -576,6 +578,10 @@ export function applyExtendedAction(
         d.nodes.some((n) => n.id === action.parentNode),
       );
       if (!parentDiag) return err({ code: 'missing' });
+      const parent = parentDiag.nodes.find(n => n.id === action.parentNode);
+      if (!parent || !childPolicies(parent.kind).includes(action.policy)) {
+        return err({ code: 'invalidStructure' });
+      }
       const existingIdx = model.decompositions.findIndex(
         (d) => d.parentNode === action.parentNode,
       );
@@ -586,7 +592,19 @@ export function applyExtendedAction(
           delDiags.add(dId);
           const d = model.diagrams.find((x) => x.id === dId);
           if (!d) return;
+          for (const b of d.boundaries) delete next.presentation.anchors[b.id];
+          for (const net of d.networks) {
+            for (const v of net.vertices) delete next.presentation.anchors[v.id];
+          }
+          for (const r of d.relations) {
+            delete next.presentation.relations[r.id];
+            delete next.presentation.endOffsets[r.from.id];
+            delete next.presentation.endOffsets[r.to.id];
+            delete next.presentation.styles[asEntityId(r.id)];
+          }
           for (const n of d.nodes) {
+            delete next.presentation.nodes[n.id];
+            delete next.presentation.styles[asEntityId(n.id)];
             const sub = model.decompositions.find((x) => x.parentNode === n.id);
             if (sub) walkDel(sub.child);
           }

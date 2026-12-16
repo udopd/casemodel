@@ -202,7 +202,7 @@ export default function HomePage() {
               <button data-testid="launch-demo-model" onClick={() => open('demo=1')}>{ru ? 'Учебный пример' : 'Sample model'}</button>
               <button onClick={() => setLocale(ru ? 'en' : 'ru')}>{ru ? 'English' : 'Русский'}</button>
             </div>
-            <input ref={fileInput} hidden type="file" accept=".json,.bpw.json,.idl,.bpx,.xml" onChange={(e) => {
+            <input data-testid="startup-import-file" ref={fileInput} hidden type="file" accept=".json,.bpw.json,.bp1,.idl,.bpx,.xml" onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = '';
               if (file) void launch(file);
